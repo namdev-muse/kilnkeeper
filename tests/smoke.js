@@ -14,7 +14,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Kilnkeeper ' + VERSION);
-check('version is 0.1.0', VERSION === '0.1.0', VERSION);
+check('version is 0.2.0', VERSION === '0.2.0', VERSION);
 
 // Synthetic chamber builder for rule tests (same parse shape as the
 // shipped chambers, built by hand here).
@@ -51,15 +51,15 @@ function synthetic(def) {
 }
 
 // --- chamber data sanity ------------------------------------------------------
-check('3 chambers defined (M1)', CHAMBERS.length === 3);
+check('12 chambers defined (M2)', CHAMBERS.length === 12);
 check('solver pars strictly increasing (difficulty curve)',
   CHAMBERS.every((c, i) => i === 0 || c.parSteps > CHAMBERS[i - 1].parSteps),
   CHAMBERS.map((c) => c.parSteps).join(','));
 for (const c of CHAMBERS) {
   check(`chamber ${c.id} ${c.name}: budget above par`, c.budget > c.parSteps, `budget=${c.budget} par=${c.parSteps}`);
   check(`chamber ${c.id}: pots and shelves present`, c.potStarts.length >= 1 && c.shelves.length >= c.potStarts.length);
-  check(`chamber ${c.id}: M1 glaze locked off`, c.glazeEnabled === false);
-  check(`chamber ${c.id}: M1 vent schedule empty (vents inert)`, c.ventSchedule === null);
+  check(`chamber ${c.id}: glaze locked off (M4 unlocks)`, c.glazeEnabled === false);
+  check(`chamber ${c.id}: vent schedule empty (vents inert until M4)`, c.ventSchedule === null);
   const run = startRun(c.id);
   check(`chamber ${c.id}: starting state is NOT won (no-input loses)`,
     run.phase === 'playing' && run.shelvedCount < c.potStarts.length,

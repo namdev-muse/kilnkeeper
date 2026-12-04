@@ -1,10 +1,10 @@
-// Kilnkeeper v0.1.0 — headless browser render check.
+// Kilnkeeper v0.2.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (a demo keeper pushes pots
 //     along the solver route behind the panels), with no version/engine
 //     text anywhere the player can see, one clear primary Play action,
-//     and 3 chamber cards
+//     and 12 chamber cards
 //   - Play starts chamber 1 with the HUD; real keyboard steps, real
 //     step-button taps and a real adjacent-cell click all move/push
 //   - named denied cues: stepping into a wall names the reason (Tide
@@ -139,13 +139,14 @@ try {
     const primaries = [...document.querySelectorAll('#menu button.primary')];
     return primaries.length === 1 && primaries[0].id === 'btn-play';
   }));
-  check('no version text on the player-facing menu', !/v0\.[0-9]\.0|0\.[0-9]\.0/.test(menuText), menuText.slice(0, 200));
+  check('menu shows the game version (M2 fix: live version verifiable by eye)', /Kilnkeeper v0\.2\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
-  check('menu lists 3 chambers (M1)', await page.evaluate(() => window.__kiln.chambers().length === 3));
-  check('hook reports version 0.1.0', await page.evaluate(() => window.__kiln.version === '0.1.0'));
-  check('hook certifies pars 9/19/27', await page.evaluate(() => {
+  check('menu lists 12 chambers (M2)', await page.evaluate(() => window.__kiln.chambers().length === 12));
+  check('hook reports version 0.2.0', await page.evaluate(() => window.__kiln.version === '0.2.0'));
+  check('hook certifies pars 9/19/27/28/30/33/34/36/44/47/56/69', await page.evaluate(() => {
     const cs = window.__kiln.chambers();
-    return cs[0].parSteps === 9 && cs[1].parSteps === 19 && cs[2].parSteps === 27;
+    const want = [9, 19, 27, 28, 30, 33, 34, 36, 44, 47, 56, 69];
+    return cs.length === 12 && cs.every((c, i) => c.parSteps === want[i]);
   }));
   const demo1 = await page.evaluate(() => ({ info: window.__kiln.info(), demoChamber: window.__kiln.state.demoChamber }));
   check('live demo runs behind the menu (keeper + pots present)', demo1.info.total >= 1 && demo1.info.keeper.x >= 0, JSON.stringify(demo1));
@@ -160,10 +161,10 @@ try {
   await page.click('#btn-chambers');
   await page.waitForFunction(() => !document.getElementById('chambers').classList.contains('hidden'), null, { timeout: 5000 });
   await page.waitForTimeout(1200);
-  check('chamber select shows 3 chamber cards', await page.evaluate(() => document.querySelectorAll('#chamber-grid .level-card').length === 3));
-  check('chamber 1 unlocked, chambers 2-3 locked on a fresh save', await page.evaluate(() => {
+  check('chamber select shows 12 chamber cards', await page.evaluate(() => document.querySelectorAll('#chamber-grid .level-card').length === 12));
+  check('chamber 1 unlocked, chambers 2-12 locked on a fresh save', await page.evaluate(() => {
     const cards = [...document.querySelectorAll('#chamber-grid .level-card')];
-    return cards.length === 3 && !cards[0].disabled && cards[1].disabled && cards[2].disabled;
+    return cards.length === 12 && !cards[0].disabled && cards.slice(1).every((c) => c.disabled);
   }));
   await shot(page, 'chambers-1280x720.png');
   await page.click('#btn-chambers-back');
@@ -348,7 +349,7 @@ try {
   await page.waitForFunction(() => !document.getElementById('chambers').classList.contains('hidden'), null, { timeout: 5000 });
   check('?unlock=1 unlocks all chamber cards', await page.evaluate(() => {
     const cards = [...document.querySelectorAll('#chamber-grid .level-card')];
-    return cards.length === 3 && cards.every((c) => !c.disabled);
+    return cards.length === 12 && cards.every((c) => !c.disabled);
   }));
   await page.click('#btn-chambers-back');
   await page.waitForFunction(() => window.__kiln.state.phase === 'menu', null, { timeout: 5000 });
