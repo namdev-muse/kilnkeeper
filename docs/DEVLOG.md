@@ -1,5 +1,22 @@
 # Kilnkeeper — devlog
 
+## v0.2.0 — M2 chamber craft (2026-12-05)
+
+The campaign grows from 3 chambers to 12, each hand-crafted with its own room identity and a BFS-certified par in a strictly increasing difficulty curve: 9, 19, 27, 28, 30, 33, 34, 36, 44, 47, 56, 69. Budgets stay at par + 9 so every rank band (S/A/B) is reachable and flailing still fails.
+
+**What's new in 0.2.0**:
+- 9 new chambers: The Long Shelf (long carries around a brick block), Three Corners (a shelf in every corner), Brick Crossing (a brick spine splits the room), The Gauntlet (wall stubs guard the shelves), The Ash Pan (pots rest in walled pans), The Winding Flue (the long way round), Twin Kilns (two kiln mouths), The Long Way Round, and The Master Firing (par 69 finale). Every chamber teaches or tests one idea — corners, crossings, stubs, pans, flues — before the next combines them.
+- M4 seeds planted: vent grates drawn in the floors of chambers 6, 9, 11 and 12 (inert until M4 gives them a schedule), shelf shape-marks everywhere (glaze will make them matter in M4).
+- The menu now shows the game version ("Kilnkeeper v0.2.0 — 12 chambers") so the live build is verifiable by eye.
+- The attract demo cycles the first three chambers only: late-chamber solver paths take seconds of BFS to compute, and a menu must never freeze for the demo.
+
+**Gates**: smoke 174/174 (12 chambers, strictly increasing pars, par certification on every chamber, seeded glaze + vent rules); bot gates — the solver clears all 12 chambers in exactly par steps replayed via public inputs, random-step bot 0/50 per chamber, push-blind spam (4 fixed directions + chase-the-pot) and no-input bots fail everywhere; headless render check 57/57 + size sweep at 1280×720 / 2560×1080 / 1080×2340 inspected by eye; live tap-only playtest on a spread of chambers (early / mid / late).
+
+**Known limits (honest list)**:
+- The difficulty curve's last step (56 → 69) is a deliberate finale spike after the 47 → 56 rest, not a smooth ramp.
+- Solver BFS on the largest rooms takes seconds (worst ~9s, chamber 8) — tests and the demo cache paths; players never wait on it.
+- Glaze and vents remain locked in the UI until M4.
+
 ## v0.1.0 — M1 core (2026-12-05)
 
 The first firing. Kilnkeeper is a top-down pottery-kiln push puzzle: one readable verb (PUSH), discrete taps only, solver-certified pars, and a dusk workshop identity — terracotta pots, brick kiln walls, ash floor, ember glow. Built locally as the M1 core of the sprint; not yet deployed.
