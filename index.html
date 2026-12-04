@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kilnkeeper — Pottery-Kiln Push Puzzle</title>
+<meta name="description" content="Kilnkeeper — a top-down pottery-kiln push puzzle. Step into clay pots to push them onto the kiln shelves before your steps run out.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" width="1280" height="720"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="hud-left">
+    <div id="hud-chamber">Chamber 1</div>
+    <div id="hud-pots">Pots 0/1</div>
+    <div class="locked-row">
+      <button id="chip-glaze" class="locked-chip" type="button" title="Locked system">Glaze ?</button>
+      <button id="chip-vents" class="locked-chip" type="button" title="Locked system">Vents ?</button>
+    </div>
+  </div>
+  <div class="hud-center">
+    <div id="hud-steps">Steps left 18</div>
+    <div id="hud-steps-bar"><div id="hud-steps-fill"></div></div>
+    <div id="hud-hint">Shelve every pot</div>
+  </div>
+  <div class="hud-right">
+    <div id="hud-time">Time 0:00</div>
+    <div id="hud-score">Score 0</div>
+    <button id="btn-pause" type="button">Pause</button>
+  </div>
+  <div id="hud-toast" class="hidden" role="status"></div>
+</div>
+
+<div id="dpad" class="hidden" aria-label="Step controls">
+  <button id="btn-up" type="button" aria-label="Step north">▲</button>
+  <button id="btn-left" type="button" aria-label="Step west">◀</button>
+  <button id="btn-down" type="button" aria-label="Step south">▼</button>
+  <button id="btn-right" type="button" aria-label="Step east">▶</button>
+</div>
+
+<div id="menu" class="screen">
+  <div class="panel">
+    <h1 class="title">KILN<span>KEEPER</span></h1>
+    <p class="tagline">Push every clay pot onto its kiln shelf before your steps run out. Read the room — a pot wedged in a bare corner is lost.</p>
+    <button id="btn-play" class="primary" type="button">Play</button>
+    <button id="btn-chambers" type="button">Chambers</button>
+    <button id="btn-howto" type="button">How to Play</button>
+    <button id="btn-settings" type="button">Settings</button>
+    <p id="menu-best" class="note"></p>
+  </div>
+</div>
+
+<div id="chambers" class="screen hidden">
+  <div class="panel wide">
+    <h2>Chambers</h2>
+    <div id="chamber-grid"></div>
+    <button id="btn-chambers-back" type="button">Back</button>
+  </div>
+</div>
+
+<div id="howto" class="screen hidden">
+  <div class="panel wide">
+    <h2>How to Play</h2>
+    <p><strong>Step into a pot to push it.</strong> Use the arrow keys / WASD, the wooden step buttons, or click a cell next to the keeper. Each step moves one cell — discrete taps, never holds. A pot slides one cell when the way beyond it is clear; a wall or another pot blocks the push, and the keeper tells you why.</p>
+    <p><strong>Shelve every pot</strong> — a pot resting on a brick kiln shelf glows ember — before your <strong>steps</strong> run out. Denied steps (wall ahead, blocked pot) cost nothing. Run out of steps and the firing fails; restarting is instant and free.</p>
+    <p><strong>Mind the corners:</strong> a pot pushed into a bare corner is <strong>wedged</strong> and can never move again. The keeper names it the moment it happens — restart and route around it.</p>
+    <p>Score: 1000 for the clear + 500 per pot shelved + 50 per step left over. Best score and rank are saved per chamber — <strong>S</strong> within 2 steps of par · <strong>A</strong> within 8 · <strong>B</strong> any other clear. Clearing unlocks the next chamber.</p>
+    <p>Two workshop systems are still cooling on the rack — <strong>glaze jars</strong> and <strong>heat vents</strong> are locked in this firing. The grates you see in the floor are cold for now.</p>
+    <p>Keyboard: arrows / WASD step, R restarts, P pauses, M mutes. Touch: step buttons or tap a neighbouring cell.</p>
+    <button id="btn-howto-back" type="button">Back</button>
+  </div>
+</div>
+
+<div id="settings" class="screen hidden">
+  <div class="panel wide">
+    <h2>Settings</h2>
+    <label>Volume <input id="set-volume" type="range" min="0" max="100" value="80"></label>
+    <label>Screen shake <input id="set-shake" type="range" min="0" max="100" value="100"></label>
+    <label><input id="set-music" type="checkbox" checked> Music</label>
+    <label><input id="set-sfx" type="checkbox" checked> Sound effects</label>
+    <label><input id="set-flash" type="checkbox" checked> Flashing effects</label>
+    <label><input id="set-textlarge" type="checkbox"> Large text</label>
+    <label><input id="set-contrast" type="checkbox"> High contrast</label>
+    <p id="perf-readout" class="note"></p>
+    <button id="btn-settings-back" type="button">Back</button>
+  </div>
+</div>
+
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2>Paused</h2>
+    <button id="btn-resume" class="primary" type="button">Resume</button>
+    <button id="btn-restart" type="button">Restart Chamber</button>
+    <button id="btn-quit" type="button">Quit to Menu</button>
+  </div>
+</div>
+
+<div id="complete" class="screen hidden">
+  <div class="panel">
+    <h2 id="complete-title">Chamber Clear</h2>
+    <p id="complete-rank">RANK S</p>
+    <p id="complete-score">Score 0</p>
+    <p id="complete-detail" class="note"></p>
+    <p id="complete-parts" class="note"></p>
+    <p class="complete-ranks note">S within 2 steps of par · A within 8 · B any other clear</p>
+    <button id="btn-next" class="primary" type="button">Next Chamber</button>
+    <button id="btn-complete-menu" type="button">Menu</button>
+  </div>
+</div>
+
+<div id="gameover" class="screen hidden">
+  <div class="panel">
+    <h2 id="gameover-title">Out of Steps</h2>
+    <p id="gameover-detail" class="note"></p>
+    <button id="btn-retry" class="primary" type="button">Try Again</button>
+    <button id="btn-gameover-menu" type="button">Menu</button>
+  </div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+/* Kilnkeeper UI kit — pottery workshop at dusk.
+   Brick-plate panels, painted wooden-sign buttons, engraved serif
+   type. Every element is authored for this game: terracotta, brick
+   red-brown, ash, cream, charcoal, restrained ember amber. No
+   framework-default styling anywhere. */
+:root {
+  --bg: #1c120c;
+  --panel: rgba(38, 22, 14, 0.94);
+  --brick: #8a4632;
+  --brick-dark: #5d2d1f;
+  --terra: #c97b4a;
+  --cream: #f3e5cf;
+  --ash: #b8a894;
+  --charcoal: #241a13;
+  --ember: #e8a33d;
+  --ember-hot: #ffb84d;
+  --text: #f3e5cf;
+  --muted: #c9b294;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: var(--bg); color: var(--text);
+  font-family: Georgia, "Times New Roman", serif;
+  overflow: hidden;
+}
+body.text-large { font-size: 20px; }
+body.text-large .panel { font-size: 17px; }
+body.text-large #hud { font-size: 17px; }
+body.text-large button { font-size: 17px; }
+body.text-large #hud-toast { font-size: 16px; }
+body.high-contrast { --panel: rgba(16, 8, 4, 0.98); --text: #fff6e6; --muted: #efdcbc; }
+body.high-contrast #hud .hud-left, body.high-contrast #hud .hud-center, body.high-contrast #hud .hud-right { background: rgba(16, 8, 4, 0.95); }
+#game {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  display: block; touch-action: manipulation;
+}
+.hidden { display: none !important; }
+
+/* HUD: fired-clay plates so text stays legible over the workshop.
+   The HUD shows current chamber state only — never a stale max.
+   Steps left is the one number that matters, set biggest. */
+#hud {
+  position: fixed; top: 0; left: 0; right: 0;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  padding: calc(14px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 10px calc(14px + env(safe-area-inset-left));
+  pointer-events: none; z-index: 5;
+  font-weight: 700; font-variant-numeric: tabular-nums;
+}
+#hud button { pointer-events: auto; }
+.hud-left, .hud-center, .hud-right {
+  display: flex; flex-direction: column; gap: 4px;
+  background: linear-gradient(180deg, rgba(58, 34, 20, 0.92), rgba(38, 22, 14, 0.92));
+  border: 2px solid var(--brick-dark);
+  outline: 1px solid rgba(243, 229, 207, 0.25); outline-offset: -5px;
+  border-radius: 6px; padding: 8px 14px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(243, 229, 207, 0.15);
+  backdrop-filter: blur(2px);
+}
+.hud-right { align-items: flex-end; }
+.hud-center { align-items: center; min-width: 210px; }
+#hud-steps { font-size: 1.35em; letter-spacing: 1px; color: var(--cream); }
+#hud-steps-bar { width: 200px; height: 10px; background: rgba(0,0,0,0.5); border: 1px solid var(--brick); border-radius: 5px; overflow: hidden; }
+#hud-steps-fill { height: 100%; width: 100%; background: var(--ember); transition: width 0.15s; }
+#hud-steps-fill.warn { background: #d97b2f; }
+#hud-steps-fill.low { background: #b03a2e; }
+@keyframes hudPulse {
+  0% { transform: scale(1.22); color: var(--ember-hot); }
+  100% { transform: scale(1); }
+}
+.hud-pulse { animation: hudPulse 0.35s ease-out; display: inline-block; }
+@keyframes stepsWarnPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+#hud-steps.steps-warn { color: #f0b35e; }
+#hud-steps.steps-low { color: #ff8a6b; animation: stepsWarnPulse 0.9s ease-in-out infinite; display: inline-block; }
+#hud-hint { color: var(--ember); font-size: 0.85em; font-style: italic; }
+#hud-hint.hint-wedged { color: #ff8a6b; font-style: normal; }
+#hud-toast {
+  position: fixed; left: 50%; top: calc(104px + env(safe-area-inset-top)); transform: translateX(-50%);
+  background: var(--panel); border: 2px solid var(--ember); color: var(--cream);
+  padding: 8px 18px; border-radius: 4px; font-weight: 700; z-index: 6;
+  max-width: 90vw; text-align: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+}
+/* Locked depth systems (M4): visible "?" slots that name their lock. */
+.locked-row { display: flex; gap: 6px; margin-top: 2px; }
+.locked-chip {
+  font-size: 0.78em; padding: 3px 9px; letter-spacing: 1px;
+  background: rgba(0, 0, 0, 0.35); color: var(--ash);
+  border: 1px dashed var(--ash); border-radius: 4px;
+}
+.locked-chip:hover, .locked-chip:focus-visible { color: var(--cream); border-color: var(--cream); transform: none; }
+
+/* Step buttons: painted wooden signs, bottom-right thumb cluster. */
+#dpad {
+  position: fixed; right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 5; display: grid;
+  grid-template-columns: 52px 52px 52px; grid-template-rows: 52px 52px;
+  gap: 6px;
+}
+#dpad button { padding: 0; font-size: 20px; }
+#btn-up { grid-column: 2; grid-row: 1; }
+#btn-left { grid-column: 1; grid-row: 2; }
+#btn-down { grid-column: 2; grid-row: 2; }
+#btn-right { grid-column: 3; grid-row: 2; }
+
+/* Screens: brick-plate panels over the live workshop. */
+.screen {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  z-index: 10;
+}
+.panel {
+  background:
+    linear-gradient(180deg, rgba(243, 229, 207, 0.06), rgba(0, 0, 0, 0.18)),
+    var(--panel);
+  border: 3px solid var(--brick-dark);
+  outline: 1px solid rgba(243, 229, 207, 0.3); outline-offset: -8px;
+  border-radius: 8px;
+  padding: 28px 34px; text-align: center; max-width: 520px; width: 100%;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.75), inset 0 0 60px rgba(0, 0, 0, 0.35);
+  display: flex; flex-direction: column; gap: 12px; align-items: stretch;
+  max-height: 92vh; overflow-y: auto;
+}
+.panel.wide { max-width: 760px; }
+/* Menu panel hugs the left so the live demo room reads beside it. */
+#menu { justify-content: flex-start; padding-left: 5vw; }
+#menu .panel { max-width: 460px; }
+.title {
+  font-size: 46px; margin: 0; letter-spacing: 4px; color: var(--cream);
+  text-shadow: 0 2px 0 var(--brick-dark), 0 0 26px rgba(232, 163, 61, 0.35);
+}
+.title span { color: var(--ember); }
+.tagline { color: var(--muted); margin: 0 0 8px; font-style: italic; }
+.note { color: var(--muted); font-size: 0.9em; margin: 0; }
+h2 { margin: 0; color: var(--ember); letter-spacing: 3px; text-shadow: 0 2px 0 rgba(0,0,0,0.6); }
+/* Painted wooden-sign buttons: plank gradient, nailed corners,
+   hand-painted cream lettering. */
+button {
+  font: inherit; font-weight: 700; cursor: pointer; letter-spacing: 1px;
+  background: linear-gradient(180deg, #7a5230, #5d3d22 55%, #4a2f18);
+  color: var(--cream);
+  border: 2px solid #2e1c0d; border-radius: 5px; padding: 12px 18px;
+  box-shadow: inset 0 1px 0 rgba(243, 229, 207, 0.35), inset 0 -3px 0 rgba(0, 0, 0, 0.35), 0 3px 8px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  transition: transform 0.08s, filter 0.12s;
+}
+button:hover, button:focus-visible { filter: brightness(1.18); transform: scale(1.03); outline: 2px solid var(--ember); outline-offset: 2px; }
+button:active { transform: scale(0.97); }
+button.primary {
+  background: linear-gradient(180deg, #d98e4a, #b96f33 55%, #9a5524);
+  font-size: 1.15em;
+}
+button.primary:hover { filter: brightness(1.12); }
+button:disabled { opacity: 0.45; cursor: default; transform: none; filter: grayscale(0.5); }
+label { display: flex; align-items: center; gap: 10px; justify-content: space-between; text-align: left; }
+label:has(> input[type="checkbox"]) { justify-content: flex-start; }
+input[type="range"] { flex: 1; accent-color: var(--ember); }
+input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--ember); flex: none; }
+#perf-readout { min-height: 1.3em; }
+
+/* Chamber cards: shelf ledges with painted marks. */
+#chamber-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.level-card { display: flex; flex-direction: column; gap: 4px; align-items: center; padding: 14px 10px; }
+.level-card .card-name { font-size: 1em; }
+.level-card .card-best { color: var(--ember); font-size: 0.85em; }
+.level-card .card-rank { font-weight: 900; letter-spacing: 1px; }
+.rank-S { color: var(--ember-hot); text-shadow: 0 0 12px rgba(255, 184, 77, 0.65); }
+.rank-A { color: var(--cream); }
+.rank-B { color: var(--ash); }
+#complete-rank { font-size: 1.6em; font-weight: 900; letter-spacing: 3px; margin: 0; }
+
+/* Panel pop-in, staggered like pots set on a shelf one by one. */
+@keyframes popIn {
+  0% { transform: scale(0.7); opacity: 0; }
+  70% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.panel > * { animation: popIn 0.35s both; }
+.panel > *:nth-child(2) { animation-delay: 0.05s; }
+.panel > *:nth-child(3) { animation-delay: 0.1s; }
+.panel > *:nth-child(4) { animation-delay: 0.15s; }
+.panel > *:nth-child(5) { animation-delay: 0.2s; }
+.panel > *:nth-child(6) { animation-delay: 0.25s; }
+.panel > *:nth-child(7) { animation-delay: 0.3s; }
+.panel > *:nth-child(8) { animation-delay: 0.35s; }
+
+@media (max-width: 700px) {
+  #hud { flex-direction: column; align-items: stretch; gap: 6px; }
+  .hud-left, .hud-right, .hud-center { align-items: center; text-align: center; }
+  .hud-center { min-width: 0; }
+  #hud-steps-bar { width: min(70vw, 260px); }
+  #hud-toast { top: calc(330px + env(safe-area-inset-top)); }
+  .title { font-size: 34px; }
+  .panel { padding: 20px; }
+  #dpad { right: 50%; transform: translateX(50%); }
+}
+@media (min-width: 2000px) {
+  #hud { font-size: 18px; }
+  .hud-center { min-width: 250px; }
+  #hud-steps-bar { width: 240px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button, .panel > *, #hud-steps.steps-low { transition: none; animation: none; }
+}
