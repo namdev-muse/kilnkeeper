@@ -2,11 +2,11 @@
 
 A top-down pottery-kiln push puzzle built with vanilla Canvas 2D. Step into clay pots to push them onto the kiln shelves before your steps run out. Reading the room is the skill — a pot wedged in a bare corner is lost.
 
-**Status: v0.1.0 — M1 core, live at https://namdev-muse.github.io/kilnkeeper/.**
+**Status: v0.2.0 — M2 chamber craft (12 chambers), live at https://namdev-muse.github.io/kilnkeeper/.**
 
 ![Kilnkeeper menu — the demo keeper at work behind the panels](docs/screenshots/menu-1280x720.png)
 
-![Chamber gameplay — pushing a pot toward its kiln shelf](docs/screenshots/gameplay-1280x720.png) 3 hand-crafted chambers with solver-certified pars, a live animated menu (a demo keeper pushes pots behind the panels), full feedback bundles for every event (step / push / shelve / denied / wedged / clear / fail — denied always names its reason), Web Audio SFX + generative workshop music that lifts as pots are shelved, particles / trauma shake / hit-stop, per-chamber best scores with S/A/B clear ranks, accessibility toggles, and bot-verified sim rules. Two depth systems — the glaze economy and heat vents — are defined and unit-tested in the sim but locked in the UI until a later milestone; the floor grates are cold for now.
+![Chamber gameplay — pushing a pot toward its kiln shelf](docs/screenshots/gameplay-1280x720.png) 12 hand-crafted chambers with solver-certified pars in a strictly increasing difficulty curve (par 9 → 69), a live animated menu (a demo keeper pushes pots behind the panels), full feedback bundles for every event (step / push / shelve / denied / wedged / clear / fail — denied always names its reason), Web Audio SFX + generative workshop music that lifts as pots are shelved, particles / trauma shake / hit-stop, per-chamber best scores with S/A/B clear ranks, accessibility toggles, and bot-verified sim rules. Two depth systems — the glaze economy and heat vents — are defined and unit-tested in the sim but locked in the UI until a later milestone; the floor grates are cold for now.
 
 ## How to play
 
@@ -16,13 +16,22 @@ A top-down pottery-kiln push puzzle built with vanilla Canvas 2D. Step into clay
 - Score: 1000 for the clear + 500 per pot shelved + 50 per step left over. Best score and rank (S within 2 steps of par · A within 8 · B any other clear) are saved per chamber; clearing unlocks the next.
 - **Glaze jars** and **heat vents** are locked in this firing — the "?" slots in the HUD name their lock.
 
-## Chambers (3)
+## Chambers (12)
 
 | # | Chamber | Pots | Par steps | Budget | Identity |
 |---|---------|------|-----------|--------|----------|
 | 1 | First Firing | 1 | 9 | 18 | Teaching chamber — straight push, then one turn onto the shelf |
 | 2 | Two Shelves | 2 | 19 | 28 | Two pots, an interior brick stub, corner awareness |
 | 3 | The Corner Shelf | 3 | 27 | 36 | Three pots routed around a wall down the middle |
+| 4 | The Long Shelf | 3 | 28 | 37 | Long carries around a brick block — read the room first |
+| 5 | Three Corners | 3 | 30 | 39 | A shelf in every corner; bare corners wedge |
+| 6 | Brick Crossing | 3 | 33 | 42 | A brick spine splits the room; crossings cost steps |
+| 7 | The Gauntlet | 3 | 34 | 43 | Wall stubs guard the shelves |
+| 8 | The Ash Pan | 3 | 36 | 45 | Pots rest in walled ash pans |
+| 9 | The Winding Flue | 3 | 44 | 53 | The flue winds the long way round |
+| 10 | Twin Kilns | 3 | 47 | 56 | Two kiln mouths, three pots |
+| 11 | The Long Way Round | 3 | 56 | 65 | The long way round is the only way |
+| 12 | The Master Firing | 3 | 69 | 78 | The master firing — no wasted steps |
 
 ## Design rules
 
@@ -43,7 +52,7 @@ A top-down pottery-kiln push puzzle built with vanilla Canvas 2D. Step into clay
 npm test              # smoke + bot gates
 npm run smoke         # sim rules (pushes/denials/wedged/win/fail/score/rank,
                       # par certification, seeded glaze + vent rules)
-npm run bot           # anti-slop gates: solver clears all 3 chambers in
+npm run bot           # anti-slop gates: solver clears all 12 chambers in
                       # exactly par steps; random-step / push-blind spam /
                       # no-input bots fail everywhere
 npm run render-check  # headless Chromium: menu over live demo, real

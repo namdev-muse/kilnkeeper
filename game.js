@@ -1,4 +1,4 @@
-// Kilnkeeper v0.1.0 — game shell (Canvas 2D rendering, screens, feel).
+// Kilnkeeper v0.2.0 — game shell (Canvas 2D rendering, screens, feel).
 // Pure sim lives in physics.js; this file owns presentation + input.
 //
 // M1 core: pottery workshop at dusk — terracotta pots (round / tall /
@@ -230,6 +230,7 @@ function refreshMenu() {
   $('menu-best').textContent = cleared > 0
     ? `${cleared} chamber${cleared === 1 ? '' : 's'} cleared`
     : 'No chambers cleared yet — Play starts Chamber 1.';
+  $('menu-version').textContent = `Kilnkeeper v${VERSION} — ${CHAMBERS.length} chambers`;
 }
 function refreshChambers() {
   const grid = $('chamber-grid');
@@ -1100,7 +1101,10 @@ function frame(now) {
     state.demoTimer -= rawDt;
     if (state.demoTimer <= 0) {
       if (state.demoRun.phase === 'won' || state.demoRun.phase === 'lost' || state.demoPath.length === 0) {
-        state.demoChamber = state.demoChamber >= CHAMBERS.length ? 1 : state.demoChamber + 1;
+        // Demo cycles the first three chambers only: their solver
+        // paths compute in milliseconds, while late chambers take
+        // seconds of BFS — a menu must never freeze for the demo.
+        state.demoChamber = state.demoChamber >= 3 ? 1 : state.demoChamber + 1;
         state.demoRun = startRun(state.demoChamber);
         state.demoVis = makeVis(state.demoRun);
         const sol = cachedSolution(state.demoRun.chamber);
