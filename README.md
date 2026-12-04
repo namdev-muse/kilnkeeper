@@ -2,7 +2,11 @@
 
 A top-down pottery-kiln push puzzle built with vanilla Canvas 2D. Step into clay pots to push them onto the kiln shelves before your steps run out. Reading the room is the skill — a pot wedged in a bare corner is lost.
 
-**Status: v0.1.0 — M1 core, local build (not yet deployed).** 3 hand-crafted chambers with solver-certified pars, a live animated menu (a demo keeper pushes pots behind the panels), full feedback bundles for every event (step / push / shelve / denied / wedged / clear / fail — denied always names its reason), Web Audio SFX + generative workshop music that lifts as pots are shelved, particles / trauma shake / hit-stop, per-chamber best scores with S/A/B clear ranks, accessibility toggles, and bot-verified sim rules. Two depth systems — the glaze economy and heat vents — are defined and unit-tested in the sim but locked in the UI until a later milestone; the floor grates are cold for now.
+**Status: v0.1.0 — M1 core, live at https://namdev-muse.github.io/kilnkeeper/.**
+
+![Kilnkeeper menu — the demo keeper at work behind the panels](docs/screenshots/menu-1280x720.png)
+
+![Chamber gameplay — pushing a pot toward its kiln shelf](docs/screenshots/gameplay-1280x720.png) 3 hand-crafted chambers with solver-certified pars, a live animated menu (a demo keeper pushes pots behind the panels), full feedback bundles for every event (step / push / shelve / denied / wedged / clear / fail — denied always names its reason), Web Audio SFX + generative workshop music that lifts as pots are shelved, particles / trauma shake / hit-stop, per-chamber best scores with S/A/B clear ranks, accessibility toggles, and bot-verified sim rules. Two depth systems — the glaze economy and heat vents — are defined and unit-tested in the sim but locked in the UI until a later milestone; the floor grates are cold for now.
 
 ## How to play
 
