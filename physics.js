@@ -1,4 +1,6 @@
-// Kilnkeeper v0.2.0 — pure simulation core (no DOM, no Canvas).
+// Kilnkeeper v0.3.0 — pure simulation core (no DOM, no Canvas).
+// (M3 is a feel/juice milestone: the sim rules are unchanged from
+// v0.2.0; only the version moves.)
 //
 // A top-down pottery-kiln push puzzle. The ONE verb: PUSH. The keeper
 // steps one cell per tap (arrow buttons / WASD / arrow keys / click an
@@ -31,7 +33,7 @@
 //      direction if free. M1 chambers draw vents dim with empty
 //      (null) schedules, so they are inert floor.
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export const DIRS = [
   { name: 'N', x: 0, y: -1 },

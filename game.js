@@ -1,4 +1,9 @@
-// Kilnkeeper v0.2.0 — game shell (Canvas 2D rendering, screens, feel).
+// Kilnkeeper v0.3.0 — game shell (Canvas 2D rendering, screens, feel).
+// M3 (feel & juice): every event now fires its full bundle — plain
+// steps kick ash dust, pushes leave a scrape streak, wall vs
+// pot-blocked denials sound different, restarts whoosh + flash,
+// shelves glow by state (empty shimmer / shelved ember halo), and
+// the generative music lifts in three tiers as pots shelve.
 // Pure sim lives in physics.js; this file owns presentation + input.
 //
 // M1 core: pottery workshop at dusk — terracotta pots (round / tall /
@@ -101,7 +106,9 @@ const sfx = {
   step() { noise(0.07, 500, 0.10); }, // boot scuff on ash
   scrape() { noise(0.16, 900, 0.14, 'bandpass', 0, 350); tone(140, 0.12, 'triangle', 0.06); }, // clay on stone
   shelf() { tone(120, 0.14, 'sine', 0.28); tone(880, 0.2, 'sine', 0.18, 0.05); tone(1318, 0.26, 'sine', 0.12, 0.11); }, // thunk + chime
-  denied() { tone(90, 0.16, 'sine', 0.24); noise(0.08, 300, 0.10, 'lowpass'); }, // dull thud
+  denied() { tone(90, 0.16, 'sine', 0.24); noise(0.08, 300, 0.10, 'lowpass'); }, // dull brick thud (wall)
+  deniedPot() { tone(320, 0.1, 'triangle', 0.16); tone(210, 0.14, 'triangle', 0.12, 0.05); noise(0.06, 1400, 0.06); }, // clay clink (pot blocked)
+  restart() { noise(0.28, 600, 0.12, 'bandpass', 0, 1800); tone(392, 0.22, 'triangle', 0.14, 0.08); tone(587, 0.3, 'triangle', 0.12, 0.18); }, // broom whoosh + fresh bell
   wedged() { tone(180, 0.1, 'square', 0.14); tone(160, 0.14, 'square', 0.12, 0.09); }, // hollow knock
   win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.2, i * 0.11)); }, // kiln bell
   lose() { tone(196, 0.3, 'sawtooth', 0.14); tone(131, 0.45, 'sawtooth', 0.12, 0.14); },
@@ -179,7 +186,7 @@ const feel = {
   flashT: 0, flashMax: 0, flashColor: '255,240,220', zoomT: 0,
   particles: [], pops: [], shockwaves: [],
   motes: [], // ambient ember motes (screen space, always drifting)
-  fxCounts: { step: 0, push: 0, shelf: 0, denied: 0, wedged: 0, solve: 0, fail: 0 },
+  fxCounts: { step: 0, push: 0, shelf: 0, denied: 0, wedged: 0, solve: 0, fail: 0, restart: 0 },
 };
 let fpsFrames = 0;
 let fpsTime = 0;
@@ -312,6 +319,18 @@ function startChamber(id) {
 
 function restartCurrent() {
   startChamber(state.chamberId);
+  // Restart bundle (M3): broom whoosh + soft flash + ash burst at the
+  // keeper's start cell + a toast that names the reset (failure is
+  // cheap and instant, never silent).
+  feel.fxCounts.restart++;
+  sfx.restart();
+  feel.flashColor = '255,240,220';
+  feel.flashT = save.settings.flash ? 0.22 : 0;
+  feel.flashMax = 0.22;
+  if (state.run) {
+    burst(state.run.keeper.x + 0.5, state.run.keeper.y + 0.5, '#c9b294', 12);
+    toast(`Chamber reset — full steps. ${state.run.chamber.hint}`, 3600);
+  }
 }
 
 function fireFailBundle(run) {
@@ -472,7 +491,9 @@ function tryStep(dir) {
     // Denied bundle: thud + dust puff + small shake + the named
     // reason, all in the input frame — never silence.
     feel.fxCounts.denied++;
-    sfx.denied();
+    // Wall vs pot-blocked sound different (brick thud vs clay clink)
+    // so the reason is audible before the toast is read.
+    if (run.deniedReason === 'potblocked') sfx.deniedPot(); else sfx.denied();
     feel.trauma = Math.min(1, feel.trauma + 0.18);
     const kx = run.keeper.x + DIRS[d].x;
     const ky = run.keeper.y + DIRS[d].y;
@@ -486,6 +507,9 @@ function tryStep(dir) {
     sfx.scrape();
     const pot = run.pots[ev.pot];
     burst(pot.x + 0.5, pot.y + 0.9, '#c9b294', 8); // dust kicked at the base
+    // Scrape streak: ash dragged behind the pot, opposite the push.
+    burst(pot.x + 0.5 - DIRS[d].x * 0.6, pot.y + 0.5 - DIRS[d].y * 0.6, '#a98f6d', 5);
+    feel.hitStopT = Math.max(feel.hitStopT, 0.02); // clay bites, then slides
     feel.trauma = Math.min(1, feel.trauma + 0.06);
     if (ev.wedged) {
       feel.fxCounts.wedged++;
@@ -497,6 +521,8 @@ function tryStep(dir) {
   } else {
     feel.fxCounts.step++;
     sfx.step();
+    // Ash dust kicked up at the keeper's boots (M3 step bundle).
+    burst(run.keeper.x + 0.5, run.keeper.y + 0.85, '#b8a894', 3);
   }
   if (ev && ev.newlyShelved && potsShelved(run) > beforeShelved) {
     feel.fxCounts.shelf++;
@@ -953,7 +979,31 @@ function draw(run, vis, dt) {
   ctx.lineWidth = 3;
   ctx.strokeRect(px(0), py(0), cell * chamber.cols, cell * chamber.rows);
 
-  // Shelved glow under pots (ember light on the ledge).
+  // Shelf glow states (M3): an empty shelf shimmers faintly at its
+  // painted mark; a shelf holding a shelved pot breathes ember light
+  // onto the ledge. State is readable in one still frame.
+  for (const s of chamber.shelves) {
+    const cx = px(s.x + 0.5), cy = py(s.y + 0.5);
+    const occupant = run.pots.find((p) => p.x === s.x && p.y === s.y);
+    const shelvedHere = occupant && potShelved(chamber, run, occupant);
+    if (shelvedHere) {
+      const pulse = 0.5 + 0.18 * Math.sin(now * 3 + s.x * 1.7 + s.y);
+      const glow = ctx.createRadialGradient(cx, cy, cell * 0.1, cx, cy, cell * 0.95);
+      glow.addColorStop(0, `rgba(255,170,60,${0.34 * pulse + 0.16})`);
+      glow.addColorStop(1, 'rgba(255,140,40,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, cell * 0.95, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const shimmer = 0.05 + 0.03 * Math.sin(now * 2 + s.x + s.y * 1.3);
+      ctx.fillStyle = `rgba(255,214,170,${shimmer})`;
+      ctx.beginPath();
+      ctx.arc(cx, cy - cell * 0.11, cell * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // Pots.
   run.pots.forEach((p, i) => {
     const v = vis.pots[i] || p;
@@ -1190,6 +1240,7 @@ window.__kiln = {
     shakeAmp: feel.trauma * feel.trauma * 12 * save.settings.shake,
     flashEnabled: save.settings.flash,
     fxCounts: { ...feel.fxCounts },
+    shelfGlows: (state.run || state.demoRun) ? potsShelved(state.run || state.demoRun) : 0,
   }),
   audio: () => ({ ...audioState, musicOn: save.settings.music, lift: musicLift(), voices: musicVoices() }),
   fps: () => ({ fps: fpsShown }),
