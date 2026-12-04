@@ -1,4 +1,4 @@
-// Kilnkeeper v0.2.0 — headless browser render check.
+// Kilnkeeper v0.3.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (a demo keeper pushes pots
@@ -139,10 +139,10 @@ try {
     const primaries = [...document.querySelectorAll('#menu button.primary')];
     return primaries.length === 1 && primaries[0].id === 'btn-play';
   }));
-  check('menu shows the game version (M2 fix: live version verifiable by eye)', /Kilnkeeper v0\.2\.0/.test(menuText), menuText.slice(0, 200));
+  check('menu shows the game version (M2 fix: live version verifiable by eye)', /Kilnkeeper v0\.3\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
   check('menu lists 12 chambers (M2)', await page.evaluate(() => window.__kiln.chambers().length === 12));
-  check('hook reports version 0.2.0', await page.evaluate(() => window.__kiln.version === '0.2.0'));
+  check('hook reports version 0.3.0', await page.evaluate(() => window.__kiln.version === '0.3.0'));
   check('hook certifies pars 9/19/27/28/30/33/34/36/44/47/56/69', await page.evaluate(() => {
     const cs = window.__kiln.chambers();
     const want = [9, 19, 27, 28, 30, 33, 34, 36, 44, 47, 56, 69];
@@ -232,6 +232,28 @@ try {
     denied.steps === 1 && denied.deniedFx >= 1 && !denied.hidden && /wall/i.test(denied.toast), JSON.stringify(denied));
   check('denied bundle includes shake (full tier)', denied.trauma > 0.02, JSON.stringify(denied));
 
+  // M3: plain-step bundle (dust at the boots) + pot-blocked denial.
+  const m3 = await page.evaluate(() => {
+    window.__kiln.startChamber(1);
+    window.__kiln.step('N'); // plain step north (no pot): step bundle
+    const stepFx = { ...window.__kiln.feel().fxCounts };
+    const stepParticles = window.__kiln.feel().particlesAlive;
+    window.__kiln.startChamber(1);
+    for (const d of ['E', 'E', 'E', 'E']) window.__kiln.step(d); // pot to (7,2)
+    window.__kiln.step('E'); // pot against the east wall: potblocked
+    const toast = document.getElementById('hud-toast');
+    return {
+      stepFx, stepParticles,
+      steps: window.__kiln.info().steps,
+      toast: toast.textContent, toastHidden: toast.classList.contains('hidden'),
+      deniedFx: window.__kiln.feel().fxCounts.denied,
+    };
+  });
+  check('M3: plain step fires its bundle (counter + boot dust)',
+    m3.stepFx.step >= 1 && m3.stepParticles >= 1, JSON.stringify(m3));
+  check('M3: pot-blocked denial names its reason, free of charge',
+    m3.steps === 4 && m3.deniedFx >= 1 && !m3.toastHidden && /blocked/i.test(m3.toast), JSON.stringify(m3));
+
   // Locked depth-system slots name their lock.
   await page.click('#chip-glaze');
   await page.waitForTimeout(200);
@@ -267,6 +289,10 @@ try {
     const i = window.__kiln.info();
     return i.pots[0].x === 3 && i.pots[0].y === 2 && i.keeper.x === 2 && i.keeper.y === 2;
   }));
+  check('M3: restart bundle fired (counter + named reset toast)', await page.evaluate(() =>
+    window.__kiln.feel().fxCounts.restart >= 1 &&
+    /Chamber reset/.test(document.getElementById('hud-toast').textContent)),
+    await page.evaluate(() => document.getElementById('hud-toast').textContent));
 
   // Solver route clears chamber 1 at exactly par (autopilot, real steps).
   await page.evaluate(() => { window.__kiln.startChamber(1); window.__kiln.autopilot(true); });
@@ -281,6 +307,9 @@ try {
     const f = window.__kiln.feel().fxCounts;
     return f.solve >= 1 && f.shelf >= 1;
   }));
+  check('M3: shelved shelf glows ember (shelf glow state)', await page.evaluate(() =>
+    window.__kiln.feel().shelfGlows === 1),
+    JSON.stringify(await page.evaluate(() => window.__kiln.feel())));
   check('music lifts with pots shelved (1 pot: lift 2, 2 voices)', await page.evaluate(() => {
     const a = window.__kiln.audio();
     return a.lift === 2 && a.voices === 2;
@@ -306,6 +335,15 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.__kiln.state.phase === 'playing', null, { timeout: 5000 });
   check('Enter resumes from pause', true);
+
+  // M3: music lifts to the top tier with 2 pots shelved (chamber 2).
+  await page.evaluate(() => window.__kiln.autopilot(true));
+  await page.waitForFunction(() => window.__kiln.state.phase === 'complete', null, { timeout: 90000 });
+  check('M3: music top tier with 2 pots shelved (lift 4, 3 voices)', await page.evaluate(() => {
+    const a = window.__kiln.audio();
+    return a.lift === 4 && a.voices === 3 && window.__kiln.feel().shelfGlows === 2;
+  }), JSON.stringify(await page.evaluate(() => window.__kiln.audio())));
+  await page.evaluate(() => window.__kiln.autopilot(false));
 
   // Budget fail: pace the steps away without shelving.
   await page.evaluate(() => window.__kiln.startChamber(1));

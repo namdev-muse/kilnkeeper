@@ -14,7 +14,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Kilnkeeper ' + VERSION);
-check('version is 0.2.0', VERSION === '0.2.0', VERSION);
+check('version is 0.3.0', VERSION === '0.3.0', VERSION);
 
 // Synthetic chamber builder for rule tests (same parse shape as the
 // shipped chambers, built by hand here).
