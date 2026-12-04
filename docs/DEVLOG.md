@@ -1,5 +1,22 @@
 # Kilnkeeper — devlog
 
+## v0.3.0 — M3 feel & juice (2026-12-05)
+
+Every event now fires its full feedback bundle. The sim is unchanged — this milestone is all presentation.
+
+**What's new in 0.3.0**:
+- Plain steps kick ash dust at the keeper's boots; pushes drag a scrape streak behind the pot with a clay-bite hit-stop.
+- Wall vs pot-blocked denials sound different (brick thud vs clay clink) so the reason is audible before the toast is read — still always named, still free.
+- Restarts get their own bundle: broom whoosh + fresh bell, soft flash, ash burst at the start cell, and a toast that names the reset.
+- Shelves glow by state: an empty shelf shimmers faintly at its painted mark; a shelf holding a shelved pot breathes ember light onto the ledge — readable in one still frame.
+- The generative workshop music lifts in three tiers as pots shelve (0 pots: 1 voice; 1 pot: 2 voices up an octave; 2+ pots: 3 voices, two octaves + bass root) — asserted in the render check.
+
+**Gates**: smoke 174/174 (sim unchanged); bot gates — solver clears all 12 at par, random 0/50, spam/no-input fail; render check 62/62 (new M3 assertions: step dust, pot-blocked denial, restart bundle, shelf glow state, music top tier) + size sweep inspected by eye; live tap-only FUN playtest.
+
+**Known limits (honest list)**:
+- Glaze and vents remain locked in the UI until M4 — the "?" slots still name their locks.
+- Shelf glow is presentation only; shape-matching arrives with glaze in M4.
+
 ## v0.2.0 — M2 chamber craft (2026-12-05)
 
 The campaign grows from 3 chambers to 12, each hand-crafted with its own room identity and a BFS-certified par in a strictly increasing difficulty curve: 9, 19, 27, 28, 30, 33, 34, 36, 44, 47, 56, 69. Budgets stay at par + 9 so every rank band (S/A/B) is reachable and flailing still fails.
