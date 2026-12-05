@@ -1,4 +1,4 @@
-// Kilnkeeper v0.5.0 — game shell (Canvas 2D rendering, screens, feel).
+// Kilnkeeper v1.0.0 — game shell (Canvas 2D rendering, screens, feel).
 // M5 (PEAK graphics/menu max-out): the room now sits in a dressed
 // pottery workshop — pre-rendered backdrop (back-wall shelves with
 // pot silhouettes, hanging tools on a top beam, wood-plank floor,

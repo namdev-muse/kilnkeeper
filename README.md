@@ -2,7 +2,7 @@
 
 A top-down pottery-kiln push puzzle built with vanilla Canvas 2D. Step into clay pots to push them onto the kiln shelves before your steps run out. Reading the room is the skill — a pot wedged in a bare corner is lost.
 
-**Status: v0.5.0 — M5 PEAK graphics/menu max-out (dressed workshop backdrop, authored keeper/pot detail, HUD pot pips), live at https://namdev-muse.github.io/kilnkeeper/.**
+**Status: v1.0.0 — release (12 chambers, glaze economy + heat vents, dressed pottery-workshop presentation), live at https://namdev-muse.github.io/kilnkeeper/.**
 
 ![Kilnkeeper menu — the demo keeper at work behind the panels](docs/screenshots/menu-1280x720.png)
 

@@ -1,4 +1,4 @@
-// Kilnkeeper v0.5.0 — pure simulation core (no DOM, no Canvas).
+// Kilnkeeper v1.0.0 — pure simulation core (no DOM, no Canvas).
 // (M4 unlocks the two depth systems seeded at M1: the glaze economy
 // and heat vents go live in chambers 4+, and the BFS solver now
 // models jar collection + shelf coating so pars stay certified
@@ -40,7 +40,7 @@
 // budgeted so push-only / no-glaze / vent-blind play cannot fit
 // (bot-gated in tests/bot.js).
 
-export const VERSION = '0.5.0';
+export const VERSION = '1.0.0';
 
 export const DIRS = [
   { name: 'N', x: 0, y: -1 },
