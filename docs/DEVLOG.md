@@ -1,5 +1,20 @@
 # Kilnkeeper — devlog
 
+## v1.0.0 — M6 release (2026-12-05)
+
+The release gate: v1.0.0 ships only if the M5 visual scorecard meets the PEAK bar (no category below 2, average ≥ 2.5) AND the final live playthrough is judged FUN. Both passed, so this is the same game as v0.5.0 with the version bumped and the release tag cut — no gameplay changes.
+
+**Release evidence**:
+- **Visual scorecard (M5, active-play captures)**: average 2.6, no category below 2, hero/world/lighting/UI all 3 — PEAK bar met.
+- **Final live playthrough (real browser, tap-only, on the live site)**: menu confirmed at v0.5.0 with the live animated workshop; chamber 1 cleared by hand (11 steps, Rank S, wall denial named and free); chamber 4 cleared by hand via the glaze economy (32 steps, Rank A, jar pickup + coat readable); chamber 6 vent blows observed and readable (countdown chip verified live, pot lifted by the blow); chamber 11 played seriously — difficulty judged fair and readable, frustration from genuine routing, not unreadability. Verdict: **FUN GO**, no blocking defects (minor nits: glazed-shelf tint is subtle, mitigated by banner + pips; the vent chip number is a countdown, clarified by its description).
+- **Local gates re-run on the release tree**: smoke 189/189, bot all gates (decision bot clears 12 at par; no-glaze fails 4–11; vent-blind fails 6+12; random 0/50; spam/no-input fail), headless render check 71/71 with zero console errors, size sweep at 1280×720 / 2560×1080 / 1080×2340 inspected by eye, docs screenshots refreshed at v1.0.0.
+
+**Known limits (honest list)**:
+- Audio is hook-asserted in tests (music lift tiers, SFX bundles) but was not audible in the playtest browser session — verified by instrumentation, not by ear.
+- The kiln-mouth arch is mostly behind the room at 16:9 — it reads as a glowing base under the chamber rather than a full kiln.
+- Background shelf pots are intentionally dim silhouettes; depth dressing, not interactables.
+- Chamber 6 and 11 were not cleared by hand in the final playthrough (2/3 pots each, out of steps) — the solver certifies both at par (32 / 58) and the decision bot clears them via public inputs; the playtest judged them fair, not broken.
+
 ## v0.5.0 — M5 PEAK graphics/menu max-out (2026-12-05)
 
 The room no longer floats in a void: it sits inside a dressed pottery workshop. This milestone is presentation + two M4 carry-over fixes; the sim rules are unchanged except where noted.
