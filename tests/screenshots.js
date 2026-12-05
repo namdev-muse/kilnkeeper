@@ -1,4 +1,4 @@
-// Kilnkeeper v0.5.0 — size sweep screenshots.
+// Kilnkeeper v1.0.0 — size sweep screenshots.
 // Serves the game dir over local HTTP and captures the menu + gameplay
 // at 1280x720, 2560x1080 and 1080x2340 (portrait), plus chamber 2,
 // chamber 3, the chamber 6 vent lift, a late chamber 12 active-play

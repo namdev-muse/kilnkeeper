@@ -1,4 +1,4 @@
-// Kilnkeeper v0.5.0 — smoke tests for the pure sim (physics.js).
+// Kilnkeeper v1.0.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, CHAMBERS, chamberById, createRun, startRun, step, coatShelf,
@@ -23,7 +23,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Kilnkeeper ' + VERSION);
-check('version is 0.5.0', VERSION === '0.5.0', VERSION);
+check('version is 1.0.0', VERSION === '1.0.0', VERSION);
 
 // Synthetic chamber builder for rule tests (same parse shape as the
 // shipped chambers, built by hand here).

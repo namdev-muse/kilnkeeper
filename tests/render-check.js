@@ -1,4 +1,4 @@
-// Kilnkeeper v0.5.0 — headless browser render check.
+// Kilnkeeper v1.0.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (a demo keeper pushes pots
@@ -139,10 +139,10 @@ try {
     const primaries = [...document.querySelectorAll('#menu button.primary')];
     return primaries.length === 1 && primaries[0].id === 'btn-play';
   }));
-  check('menu shows the game version (M2 fix: live version verifiable by eye)', /Kilnkeeper v0\.5\.0/.test(menuText), menuText.slice(0, 200));
+  check('menu shows the game version (M2 fix: live version verifiable by eye)', /Kilnkeeper v1\.0\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
   check('menu lists 12 chambers (M2)', await page.evaluate(() => window.__kiln.chambers().length === 12));
-  check('hook reports version 0.5.0', await page.evaluate(() => window.__kiln.version === '0.5.0'));
+  check('hook reports version 1.0.0', await page.evaluate(() => window.__kiln.version === '1.0.0'));
   check('M5: dressed workshop backdrop is built behind the menu', await page.evaluate(() =>
     window.__kiln.feel().workshop === true));
   check('hook certifies pars 9/19/27/28/31/32/36/37/44/47/58/71 (M5 re-certified: wedged-on-vent fix exposed C6 true par 32, C5 retuned to 31)', await page.evaluate(() => {
