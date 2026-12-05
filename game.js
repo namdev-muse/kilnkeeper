@@ -1,4 +1,17 @@
-// Kilnkeeper v0.4.0 — game shell (Canvas 2D rendering, screens, feel).
+// Kilnkeeper v0.5.0 — game shell (Canvas 2D rendering, screens, feel).
+// M5 (PEAK graphics/menu max-out): the room now sits in a dressed
+// pottery workshop — pre-rendered backdrop (back-wall shelves with
+// pot silhouettes, hanging tools on a top beam, wood-plank floor,
+// kiln-mouth arch) with animated lantern sway + kiln flame flicker;
+// floor tiles get four procedural variants (smudge / crack / ash
+// pile / scorch) instead of one repeating smudge; walls cast a
+// ledge shadow onto the floor; shelves get plank grain + brackets;
+// the keeper gains arms, apron pocket and a dark silhouette outline;
+// pots gain handles, painted bands and a glassy highlight; the
+// coated-shelf sheen is high-contrast (M4 carry-over); empty vent
+// blows fire heat particles + a soft whoosh instead of silence
+// (M4 carry-over); shelved pots breathe occasional ember motes;
+// the HUD gains per-pot shape pips that fill ember when shelved.
 // M4 (depth systems): the glaze economy and heat vents go live.
 // Step onto a glaze jar to carry it (jars show on the keeper's
 // belt); tap the Glaze chip (or press G) then tap a shelf to spend
@@ -116,6 +129,7 @@ const sfx = {
   jar() { tone(1568, 0.12, 'sine', 0.16); tone(2093, 0.18, 'sine', 0.12, 0.06); noise(0.05, 2600, 0.05); }, // glass jar clink
   coat() { noise(0.22, 1100, 0.10, 'bandpass', 0, 500); tone(740, 0.18, 'sine', 0.10, 0.08); }, // wet glaze brush
   vent() { noise(0.3, 700, 0.13, 'bandpass', 0, 1900); tone(220, 0.2, 'sawtooth', 0.05); }, // hot vent whoosh
+  ventEmpty() { noise(0.22, 600, 0.06, 'bandpass', 0, 1500); }, // soft whoosh: blow with no pot to slide (M5)
   wrongShelf() { tone(196, 0.14, 'triangle', 0.16); tone(147, 0.2, 'triangle', 0.12, 0.07); }, // dull unset clunk
   win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.2, i * 0.11)); }, // kiln bell
   lose() { tone(196, 0.3, 'sawtooth', 0.14); tone(131, 0.45, 'sawtooth', 0.12, 0.14); },
@@ -194,7 +208,8 @@ const feel = {
   flashT: 0, flashMax: 0, flashColor: '255,240,220', zoomT: 0,
   particles: [], pops: [], shockwaves: [],
   motes: [], // ambient ember motes (screen space, always drifting)
-  fxCounts: { step: 0, push: 0, shelf: 0, denied: 0, wedged: 0, solve: 0, fail: 0, restart: 0, jar: 0, coat: 0, vent: 0, wrongshelf: 0 },
+  fxCounts: { step: 0, push: 0, shelf: 0, denied: 0, wedged: 0, solve: 0, fail: 0, restart: 0, jar: 0, coat: 0, vent: 0, ventBlow: 0, wrongshelf: 0 },
+  emberT: 0, // ambient ember timer for shelved pots (M5)
 };
 let fpsFrames = 0;
 let fpsTime = 0;
@@ -258,6 +273,7 @@ function refreshChambers() {
     b.disabled = locked;
     const best = save.best[c.id];
     b.innerHTML = `<span class="card-name">${c.id}. ${c.name}</span>` +
+      `<span class="card-best">Par ${c.parSteps} · ${c.potStarts.length} pot${c.potStarts.length === 1 ? '' : 's'}</span>` +
       (locked ? '<span class="card-best">Locked</span>' :
         best ? `<span class="card-best">Best ${best.score}</span><span class="card-rank rank-${best.rank}">RANK ${best.rank}</span>` :
         '<span class="card-best">Not cleared</span>');
@@ -447,6 +463,18 @@ function updateHud(pulse = false) {
   if (potsEl.textContent !== potsText) {
     potsEl.textContent = potsText;
     if (pulse) hudPulse('hud-pots');
+  }
+  // Per-pot shape pips (M5): one clay silhouette per pot in chamber
+  // order, ember-filled once that pot is shelved — progression you
+  // can read without counting numbers.
+  const pipsEl = $('hud-pots-pips');
+  if (pipsEl) {
+    const sig = run.pots.map((p) => p.shape[0] + (potShelved(run.chamber, run, p) ? '1' : '0')).join('');
+    if (pipsEl.dataset.sig !== sig) {
+      pipsEl.dataset.sig = sig;
+      pipsEl.innerHTML = run.pots.map((p) =>
+        `<span class="pot-pip pip-${p.shape}${potShelved(run.chamber, run, p) ? ' shelved' : ''}"></span>`).join('');
+    }
   }
   const left = run.chamber.budget - run.steps;
   const stepsEl = $('hud-steps');
@@ -673,12 +701,21 @@ function tryStep(dir) {
     feel.pops.push({ x: run.keeper.x + 0.5, y: run.keeper.y, text: 'GLAZE', t: 0 });
     toast(`Glaze jar in hand (${run.glazeHeld}/${GLAZE_CAPACITY}) — tap Glaze, then tap a shelf to coat it.`);
   }
-  if (ev && ev.ventSlides > 0) {
-    feel.fxCounts.vent++;
-    sfx.vent();
-    feel.trauma = Math.min(1, feel.trauma + 0.1);
-    for (const v of run.chamber.vents) burst(v.x + 0.5, v.y + 0.5, '#e8a33d', 6);
-    toast(`The vents blow ${DIR_WORD[run.chamber.ventSchedule.dir]} — a pot slides!`, 1800);
+  if (ev && ev.ventBlow) {
+    feel.fxCounts.ventBlow++;
+    if (ev.ventSlides > 0) {
+      feel.fxCounts.vent++;
+      sfx.vent();
+      feel.trauma = Math.min(1, feel.trauma + 0.1);
+      for (const v of run.chamber.vents) burst(v.x + 0.5, v.y + 0.5, '#e8a33d', 6);
+      toast(`The vents blow ${DIR_WORD[run.chamber.ventSchedule.dir]} — a pot slides!`, 1800);
+    } else {
+      // Empty blow (M5, M4 carry-over): the schedule fired with no
+      // pot on a grate — heat shimmer + a soft whoosh so the blow
+      // is never silent; the Vents chip already names the timing.
+      sfx.ventEmpty();
+      for (const v of run.chamber.vents) burst(v.x + 0.5, v.y + 0.5, '#e8a33d', 3);
+    }
   }
   const newWrong = wrongShelfPots(run).filter((w) => !beforeWrong.has(w.pot));
   if (newWrong.length > 0 && run.phase === 'playing') {
@@ -881,6 +918,7 @@ function resize() {
   canvas.width = Math.round(window.innerWidth * dpr);
   canvas.height = Math.round(window.innerHeight * dpr);
   staticLayer.key = null; // force static-layer rebuild at the new size
+  workshopLayer.key = null; // force workshop-backdrop rebuild (M5)
 }
 window.addEventListener('resize', resize);
 
@@ -908,11 +946,41 @@ function buildStaticLayer(chamber, cell) {
       const base = 96 + Math.floor(v * 22);
       g.fillStyle = `rgb(${base + 14},${base + 4},${base - 12})`;
       g.fillRect(x * cell, y * cell, cell, cell);
-      // Ash smudge + speckle.
-      g.fillStyle = `rgba(60,48,38,${0.10 + v * 0.12})`;
-      g.beginPath();
-      g.ellipse(x * cell + cell * (0.3 + v * 0.4), y * cell + cell * (0.3 + cellHash(x, y, 7) * 0.4), cell * 0.22, cell * 0.13, v * 3, 0, Math.PI * 2);
-      g.fill();
+      // Four procedural tile variants (M5) so the floor never reads
+      // as one repeating stamp: smudge / hairline crack / ash pile /
+      // kiln scorch, chosen per cell by hash.
+      const variant = Math.floor(cellHash(x, y, 31) * 4);
+      const tx = x * cell, ty = y * cell;
+      if (variant === 0) {
+        g.fillStyle = `rgba(60,48,38,${0.10 + v * 0.12})`;
+        g.beginPath();
+        g.ellipse(tx + cell * (0.3 + v * 0.4), ty + cell * (0.3 + cellHash(x, y, 7) * 0.4), cell * 0.22, cell * 0.13, v * 3, 0, Math.PI * 2);
+        g.fill();
+      } else if (variant === 1) {
+        g.strokeStyle = 'rgba(44,34,26,0.5)';
+        g.lineWidth = Math.max(1, cell * 0.02);
+        g.beginPath();
+        const flip = cellHash(x, y, 37) < 0.5 ? 1 : -1;
+        let cxp = tx + cell * (flip > 0 ? 0.15 + v * 0.2 : 0.85 - v * 0.2), cyp = ty + cell * 0.2;
+        g.moveTo(cxp, cyp);
+        for (let s = 0; s < 3; s++) { cxp += flip * cell * (0.18 + cellHash(x, y, s + 3) * 0.14); cyp += cell * (0.16 + cellHash(x, y, s + 9) * 0.12); g.lineTo(cxp, cyp); }
+        g.stroke();
+      } else if (variant === 2) {
+        g.fillStyle = `rgba(214,200,178,${0.10 + v * 0.10})`;
+        g.beginPath();
+        g.ellipse(tx + cell * 0.5, ty + cell * 0.55, cell * 0.26, cell * 0.15, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = 'rgba(230,218,196,0.16)';
+        g.beginPath();
+        g.ellipse(tx + cell * 0.46, ty + cell * 0.48, cell * 0.13, cell * 0.07, 0, 0, Math.PI * 2);
+        g.fill();
+      } else {
+        const sc = g.createRadialGradient(tx + cell * 0.5, ty + cell * 0.5, cell * 0.05, tx + cell * 0.5, ty + cell * 0.5, cell * 0.42);
+        sc.addColorStop(0, 'rgba(38,24,16,0.34)');
+        sc.addColorStop(1, 'rgba(38,24,16,0)');
+        g.fillStyle = sc;
+        g.fillRect(tx, ty, cell, cell);
+      }
       g.fillStyle = 'rgba(40,30,22,0.35)';
       for (let i = 0; i < 4; i++) {
         g.fillRect(x * cell + cellHash(x, y, i + 11) * cell, y * cell + cellHash(x, y, i + 23) * cell, 2, 2);
@@ -920,6 +988,28 @@ function buildStaticLayer(chamber, cell) {
       g.strokeStyle = 'rgba(46,36,28,0.55)';
       g.lineWidth = 1;
       g.strokeRect(x * cell + 0.5, y * cell + 0.5, cell - 1, cell - 1);
+    }
+  }
+  // Wall ledge shadows (M5): walls throw a soft shadow onto the
+  // floor cells south and east of them, so the room reads as a
+  // raised brick enclosure instead of a flat checkerboard.
+  for (let y = 0; y < chamber.rows; y++) {
+    for (let x = 0; x < chamber.cols; x++) {
+      if (!chamber.walls[y][x]) continue;
+      if (y + 1 < chamber.rows && !chamber.walls[y + 1][x]) {
+        const sh = g.createLinearGradient(0, (y + 1) * cell, 0, (y + 1) * cell + cell * 0.3);
+        sh.addColorStop(0, 'rgba(20,12,6,0.38)');
+        sh.addColorStop(1, 'rgba(20,12,6,0)');
+        g.fillStyle = sh;
+        g.fillRect(x * cell, (y + 1) * cell, cell, cell * 0.3);
+      }
+      if (x + 1 < chamber.cols && !chamber.walls[y][x + 1]) {
+        const sh = g.createLinearGradient((x + 1) * cell, 0, (x + 1) * cell + cell * 0.22, 0);
+        sh.addColorStop(0, 'rgba(20,12,6,0.26)');
+        sh.addColorStop(1, 'rgba(20,12,6,0)');
+        g.fillStyle = sh;
+        g.fillRect((x + 1) * cell, y * cell, cell * 0.22, cell);
+      }
     }
   }
   // Heat vents: cold grates in M1 (dim ember deep below).
@@ -946,6 +1036,18 @@ function buildStaticLayer(chamber, cell) {
     g.fillRect(x0 + cell * 0.06, y0 + cell * 0.06, cell * 0.88, cell * 0.88); // front face
     g.fillStyle = '#9a5a3c';
     g.fillRect(x0 + cell * 0.06, y0 + cell * 0.06, cell * 0.88, cell * 0.66); // top face
+    // Plank grain on the ledge top + iron brackets on the front (M5).
+    g.strokeStyle = 'rgba(70,40,22,0.45)';
+    g.lineWidth = Math.max(1, cell * 0.018);
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.moveTo(x0 + cell * 0.1, y0 + cell * (0.18 + i * 0.18));
+      g.bezierCurveTo(x0 + cell * 0.35, y0 + cell * (0.15 + i * 0.18), x0 + cell * 0.65, y0 + cell * (0.21 + i * 0.18), x0 + cell * 0.9, y0 + cell * (0.18 + i * 0.18));
+      g.stroke();
+    }
+    g.fillStyle = '#33241a';
+    g.fillRect(x0 + cell * 0.16, y0 + cell * 0.74, cell * 0.07, cell * 0.16);
+    g.fillRect(x0 + cell * 0.77, y0 + cell * 0.74, cell * 0.07, cell * 0.16);
     g.strokeStyle = 'rgba(46,28,18,0.8)';
     g.lineWidth = Math.max(1, cell * 0.03);
     g.strokeRect(x0 + cell * 0.06, y0 + cell * 0.06, cell * 0.88, cell * 0.88);
@@ -1005,6 +1107,183 @@ function staticLayerFor(chamber, cell) {
   return staticLayer.canvas;
 }
 
+// Workshop backdrop (M5 PEAK pass): the chamber room sits inside a
+// dressed pottery workshop instead of floating in a void. Static
+// dressing is pre-rendered per canvas size — plank back wall, top
+// beam with hanging tools, side shelves crowded with dim pot
+// silhouettes, wood-plank floor, and the brick kiln-mouth arch at
+// bottom center (its flame flickers per frame). Everything is
+// authored for this game's terracotta/brick/ash identity.
+const workshopLayer = { canvas: null, key: null };
+function buildWorkshopLayer(W, H) {
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const u = Math.min(W, H) / 720; // scale unit so dressing tracks size
+  // Plank back wall: vertical boards with seams + per-board tone.
+  const plankW = Math.max(48, 92 * u);
+  for (let x = 0, i = 0; x < W; x += plankW, i++) {
+    const v = cellHash(i, 3, 41);
+    g.fillStyle = `rgba(${52 + Math.floor(v * 14)},${34 + Math.floor(v * 9)},${22 + Math.floor(v * 6)},0.55)`;
+    g.fillRect(x, 0, plankW, H);
+    g.fillStyle = 'rgba(12,7,4,0.5)';
+    g.fillRect(x, 0, 2, H);
+    g.fillStyle = 'rgba(255,214,170,0.05)';
+    g.fillRect(x + 2, 0, 1, H);
+  }
+  // Wood-plank floor along the bottom.
+  const floorY = H * 0.84;
+  g.fillStyle = '#2a1a0f';
+  g.fillRect(0, floorY, W, H - floorY);
+  const rows = 4;
+  for (let r = 0; r < rows; r++) {
+    const y = floorY + (H - floorY) * (r / rows);
+    g.fillStyle = `rgba(${66 + r * 7},${42 + r * 5},${24 + r * 3},0.5)`;
+    g.fillRect(0, y, W, (H - floorY) / rows - 2);
+    g.fillStyle = 'rgba(10,6,3,0.6)';
+    g.fillRect(0, y + (H - floorY) / rows - 2, W, 2);
+    for (let x = (r % 2) * W * 0.22; x < W; x += W * 0.44) g.fillRect(x, y, 2, (H - floorY) / rows - 2);
+  }
+  // Top beam with pegs.
+  const beamH = Math.max(26, 46 * u);
+  g.fillStyle = '#3a2413';
+  g.fillRect(0, 0, W, beamH);
+  g.fillStyle = 'rgba(255,214,170,0.10)';
+  g.fillRect(0, beamH - 3, W, 3);
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  for (let x = plankW * 0.5; x < W; x += plankW) g.fillRect(x, beamH * 0.35, 4, 4);
+  // Hanging tools from the beam (silhouettes on strings): tongs,
+  // paddle, brush, wire cutter — the keeper's trade, readable in
+  // the margins around the room.
+  const toolXs = [0.06, 0.16, 0.84, 0.94];
+  toolXs.forEach((fx, i) => {
+    const x = W * fx;
+    const len = (54 + (i % 2) * 26) * u;
+    g.strokeStyle = 'rgba(20,12,6,0.8)';
+    g.lineWidth = Math.max(1, 2 * u);
+    g.beginPath(); g.moveTo(x, beamH); g.lineTo(x, beamH + len); g.stroke();
+    g.fillStyle = '#241708';
+    const ty = beamH + len;
+    if (i % 4 === 0) { // tongs: two prongs
+      g.fillRect(x - 7 * u, ty, 4 * u, 34 * u);
+      g.fillRect(x + 3 * u, ty, 4 * u, 34 * u);
+      g.fillRect(x - 7 * u, ty, 14 * u, 5 * u);
+    } else if (i % 4 === 1) { // paddle
+      g.beginPath(); g.ellipse(x, ty + 18 * u, 11 * u, 18 * u, 0, 0, Math.PI * 2); g.fill();
+      g.fillRect(x - 2 * u, ty - 6 * u, 4 * u, 12 * u);
+    } else if (i % 4 === 2) { // brush
+      g.fillRect(x - 3 * u, ty, 6 * u, 16 * u);
+      g.beginPath();
+      g.moveTo(x - 8 * u, ty + 16 * u); g.lineTo(x + 8 * u, ty + 16 * u); g.lineTo(x + 4 * u, ty + 34 * u); g.lineTo(x - 4 * u, ty + 34 * u);
+      g.closePath(); g.fill();
+    } else { // wire cutter: loop + handles
+      g.beginPath(); g.arc(x, ty + 10 * u, 9 * u, 0, Math.PI * 2); g.stroke();
+      g.fillRect(x - 2 * u, ty + 16 * u, 4 * u, 18 * u);
+    }
+    g.fillStyle = 'rgba(255,190,120,0.16)'; // warm rim light
+    g.fillRect(x + 6 * u, ty, 2 * u, 30 * u);
+  });
+  // Side shelf units crowded with dim finished pots (left + right
+  // margins; the room covers the center, these read as depth).
+  const drawShelfUnit = (x0, w) => {
+    const top = H * 0.2, shelfGap = H * 0.17;
+    g.fillStyle = 'rgba(16,9,5,0.55)';
+    g.fillRect(x0, top - 8 * u, w, shelfGap * 3 + 16 * u);
+    for (let s = 0; s < 3; s++) {
+      const y = top + s * shelfGap;
+      g.fillStyle = '#4a2f18';
+      g.fillRect(x0, y + shelfGap * 0.62, w, Math.max(3, 6 * u));
+      const n = 3;
+      for (let i = 0; i < n; i++) {
+        const px = x0 + w * (0.2 + i * 0.3);
+        const py = y + shelfGap * 0.62;
+        const pr = Math.min(w * 0.11, 17 * u) * (0.8 + cellHash(s, i, 7) * 0.4);
+        const shape = (s + i) % 3;
+        g.fillStyle = `rgba(${150 + Math.floor(cellHash(i, s, 9) * 40)},${86},${52},0.75)`;
+        g.beginPath();
+        if (shape === 0) g.arc(px, py - pr, pr, 0, Math.PI * 2);
+        else if (shape === 1) g.ellipse(px, py - pr * 1.15, pr * 0.7, pr * 1.15, 0, 0, Math.PI * 2);
+        else g.roundRect(px - pr * 0.85, py - pr * 1.8, pr * 1.7, pr * 1.7, pr * 0.3);
+        g.fill();
+        g.fillStyle = 'rgba(243,229,207,0.35)';
+        g.fillRect(px - pr * 0.7, py - pr * 1.35, pr * 1.4, Math.max(1, pr * 0.16));
+      }
+    }
+  };
+  const unitW = Math.min(W * 0.17, 220 * u);
+  if (W > 700) { drawShelfUnit(W * 0.015, unitW); drawShelfUnit(W - W * 0.015 - unitW, unitW); }
+  // Kiln-mouth arch at bottom center (brick arch + dark mouth; the
+  // flame inside is animated per frame in drawKilnFlame).
+  const archR = Math.min(W, H) * 0.17;
+  const ax = W / 2, ay = H + archR * 0.25;
+  g.fillStyle = '#241208';
+  g.beginPath(); g.arc(ax, ay, archR * 1.18, Math.PI, 0); g.lineTo(ax + archR * 1.18, H); g.lineTo(ax - archR * 1.18, H); g.closePath(); g.fill();
+  for (let ring = 0; ring < 2; ring++) {
+    const rr = archR * (1.05 + ring * 0.13);
+    const bricks = 9;
+    for (let i = 0; i < bricks; i++) {
+      const a0 = Math.PI + (i / bricks) * Math.PI;
+      const a1 = Math.PI + ((i + 0.86) / bricks) * Math.PI;
+      const v = cellHash(i, ring, 13);
+      g.strokeStyle = `rgb(${118 + Math.floor(v * 30)},${Math.floor(66 + v * 16)},${Math.floor(44 + v * 10)})`;
+      g.lineWidth = archR * 0.11;
+      g.beginPath(); g.arc(ax, ay, rr, a0, a1); g.stroke();
+    }
+  }
+  g.fillStyle = '#120a05';
+  g.beginPath(); g.arc(ax, ay, archR * 0.92, Math.PI, 0); g.lineTo(ax + archR * 0.92, H); g.lineTo(ax - archR * 0.92, H); g.closePath(); g.fill();
+  workshopLayer.canvas = c;
+  workshopLayer.key = W + 'x' + H;
+  return c;
+}
+function workshopLayerFor(W, H) {
+  if (workshopLayer.key !== W + 'x' + H || !workshopLayer.canvas) return buildWorkshopLayer(W, H);
+  return workshopLayer.canvas;
+}
+// Animated kiln flame inside the arch mouth + two swaying lanterns
+// with warm light pools (M5 lighting layer).
+function drawKilnFlame(now, W, H) {
+  const archR = Math.min(W, H) * 0.17;
+  const ax = W / 2, ay = H + archR * 0.25;
+  const flick = 0.75 + 0.25 * Math.sin(now * 9) * Math.sin(now * 5.3 + 1.7);
+  const glow = ctx.createRadialGradient(ax, ay - archR * 0.3, 0, ax, ay - archR * 0.3, archR * 1.5);
+  glow.addColorStop(0, `rgba(255,150,50,${0.34 * flick})`);
+  glow.addColorStop(1, 'rgba(255,120,40,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(ax - archR * 1.5, ay - archR * 1.8, archR * 3, archR * 1.8);
+  for (let i = -1; i <= 1; i++) {
+    const fx = ax + i * archR * 0.34;
+    const fh = archR * (0.5 + 0.16 * Math.sin(now * 7 + i * 2.1)) * flick;
+    ctx.fillStyle = i === 0 ? 'rgba(255,190,90,0.85)' : 'rgba(240,130,45,0.7)';
+    ctx.beginPath();
+    ctx.ellipse(fx, ay - fh * 0.5, archR * 0.13, fh * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+function drawLanterns(now, W, H) {
+  const u = Math.min(W, H) / 720;
+  for (const [fx, phase] of [[0.09, 0], [0.91, 2.2]]) {
+    const sway = Math.sin(now * 0.7 + phase) * 0.07;
+    const x = W * fx + Math.sin(sway) * 60 * u;
+    const y = Math.max(30, 64 * u) + Math.cos(sway) * 8 * u;
+    ctx.strokeStyle = 'rgba(16,10,5,0.85)';
+    ctx.lineWidth = Math.max(1, 2 * u);
+    ctx.beginPath(); ctx.moveTo(W * fx, 0); ctx.lineTo(x, y); ctx.stroke();
+    const pool = ctx.createRadialGradient(x, y + 10 * u, 0, x, y + 10 * u, 150 * u);
+    pool.addColorStop(0, 'rgba(255,180,90,0.20)');
+    pool.addColorStop(1, 'rgba(255,160,70,0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(x - 150 * u, y - 140 * u, 300 * u, 300 * u);
+    ctx.fillStyle = '#2a1a0d';
+    ctx.fillRect(x - 9 * u, y, 18 * u, 24 * u);
+    ctx.fillStyle = `rgba(255,196,100,${0.75 + 0.2 * Math.sin(now * 6 + phase)})`;
+    ctx.fillRect(x - 5 * u, y + 5 * u, 10 * u, 14 * u);
+    ctx.fillStyle = '#17100b';
+    ctx.fillRect(x - 11 * u, y - 3 * u, 22 * u, 4 * u);
+    ctx.fillRect(x - 11 * u, y + 24 * u, 22 * u, 3 * u);
+  }
+}
+
 // Pot silhouettes by shape (top-down: body + rim + highlight).
 function drawPot(g, pot, cx, cy, cell, shelved, wedged, now) {
   const r = cell * 0.34;
@@ -1037,6 +1316,38 @@ function drawPot(g, pot, cx, cy, cell, shelved, wedged, now) {
   if (pot.shape === 'round') g.arc(cx, cy - r * 0.08, r * 0.88, 0, Math.PI * 2);
   else if (pot.shape === 'tall') g.ellipse(cx, cy - r * 0.08, r * 0.6, r * 0.9, 0, 0, Math.PI * 2);
   else g.roundRect(cx - r * 0.76, cy - r * 0.94, r * 1.52, r * 1.52, r * 0.26);
+  g.fill();
+  // Authored pot detail (M5): lug handles, a worn cream painted
+  // band, and a glassy top-left highlight so each pot reads as a
+  // thrown clay vessel, not a flat disc. Tall pots get rib lines;
+  // square pots get corner studs.
+  g.strokeStyle = bodyDark;
+  g.lineWidth = Math.max(2, cell * 0.045);
+  if (pot.shape === 'round') {
+    g.beginPath(); g.arc(cx - r * 0.95, cy, r * 0.22, Math.PI * 0.4, Math.PI * 1.6); g.stroke();
+    g.beginPath(); g.arc(cx + r * 0.95, cy, r * 0.22, Math.PI * 1.4, Math.PI * 0.6); g.stroke();
+  } else if (pot.shape === 'tall') {
+    g.strokeStyle = 'rgba(120,62,32,0.55)';
+    g.lineWidth = Math.max(1, cell * 0.025);
+    for (const fx of [-0.34, 0, 0.34]) {
+      g.beginPath(); g.moveTo(cx + r * fx, cy - r * 0.75); g.lineTo(cx + r * fx, cy + r * 0.6); g.stroke();
+    }
+  } else {
+    g.fillStyle = bodyDark;
+    for (const [sx, sy] of [[-0.62, -0.8], [0.62, -0.8], [-0.62, 0.42], [0.62, 0.42]]) {
+      g.beginPath(); g.arc(cx + r * sx, cy + r * sy, r * 0.09, 0, Math.PI * 2); g.fill();
+    }
+  }
+  g.strokeStyle = 'rgba(243,229,207,0.55)';
+  g.lineWidth = Math.max(2, cell * 0.05);
+  g.beginPath();
+  if (pot.shape === 'round') g.arc(cx, cy - r * 0.08, r * 0.7, Math.PI * 1.15, Math.PI * 1.85);
+  else if (pot.shape === 'tall') g.ellipse(cx, cy - r * 0.08, r * 0.47, r * 0.72, 0, Math.PI * 1.1, Math.PI * 1.9);
+  else { g.moveTo(cx - r * 0.6, cy - r * 0.62); g.lineTo(cx + r * 0.6, cy - r * 0.62); }
+  g.stroke();
+  g.fillStyle = 'rgba(255,240,220,0.28)';
+  g.beginPath();
+  g.ellipse(cx - r * 0.34, cy - r * 0.42, r * 0.2, r * 0.11, -0.6, 0, Math.PI * 2);
   g.fill();
   // Rim / mouth.
   g.fillStyle = rim;
@@ -1100,21 +1411,42 @@ function drawKeeper(g, vis, cx, cy, cell, held = 0) {
   g.beginPath();
   g.ellipse(cx + cell * 0.03, cy + cell * 0.1, r * 1.05, r * 0.82, 0, 0, Math.PI * 2);
   g.fill();
-  // Apron body (bleached canvas) + straps.
+  // Apron body (bleached canvas) + straps, with a dark silhouette
+  // outline so the keeper pops against any floor (M5 hero lift).
   g.fillStyle = '#e6d3ae';
   g.beginPath();
   g.roundRect(cx - r, cy - r * 0.72 + bob, r * 2, r * 1.6, r * 0.5);
   g.fill();
-  g.strokeStyle = '#b39b72';
-  g.lineWidth = Math.max(1, cell * 0.03);
+  g.strokeStyle = '#4a3826';
+  g.lineWidth = Math.max(2, cell * 0.04);
   g.stroke();
   g.strokeStyle = '#8a6a44';
+  g.lineWidth = Math.max(1, cell * 0.03);
   g.beginPath();
   g.moveTo(cx - r * 0.55, cy - r * 0.72 + bob);
   g.lineTo(cx - r * 0.55, cy + r * 0.88 + bob);
   g.moveTo(cx + r * 0.55, cy - r * 0.72 + bob);
   g.lineTo(cx + r * 0.55, cy + r * 0.88 + bob);
   g.stroke();
+  // Arms at the sides (sleeves + hands), reaching toward the
+  // facing side when pushing reads in the silhouette.
+  const fdx = DIRS[vis.facing].x, fdy = DIRS[vis.facing].y;
+  for (const side of [-1, 1]) {
+    const ax = cx + side * r * 1.02 + fdx * r * 0.18;
+    const ay = cy + r * 0.18 + bob + fdy * r * 0.18;
+    g.fillStyle = '#c9b294';
+    g.beginPath(); g.ellipse(ax, ay, r * 0.2, r * 0.34, side * 0.35, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#d9a877';
+    g.beginPath(); g.arc(ax + fdx * r * 0.1, ay + r * 0.3 + fdy * r * 0.1, r * 0.13, 0, Math.PI * 2); g.fill();
+  }
+  // Apron pocket with stitching + belt line.
+  g.strokeStyle = '#a98f6d';
+  g.lineWidth = Math.max(1, cell * 0.022);
+  g.strokeRect(cx - r * 0.3, cy + r * 0.18 + bob, r * 0.6, r * 0.42);
+  g.fillStyle = '#7a5230';
+  g.fillRect(cx - r, cy + r * 0.62 + bob, r * 2, r * 0.14);
+  g.fillStyle = '#e8a33d';
+  g.fillRect(cx - r * 0.1, cy + r * 0.62 + bob, r * 0.2, r * 0.14);
   // Head + cap.
   const hx = cx, hy = cy - r * 0.28 + bob;
   g.fillStyle = '#d9a877';
@@ -1168,6 +1500,10 @@ function draw(run, vis, dt) {
   kilnGlow.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = kilnGlow;
   ctx.fillRect(0, 0, W, H);
+  // Dressed workshop backdrop (M5) + animated flame/lanterns.
+  ctx.drawImage(workshopLayerFor(W, H), 0, 0);
+  drawKilnFlame(now, W, H);
+  drawLanterns(now, W, H);
   if (!run) { drawMotes(now); drawVignette(W, H); return; }
   const chamber = run.chamber;
   const { cell, ox, oy } = computeLayout(chamber);
@@ -1216,18 +1552,29 @@ function draw(run, vis, dt) {
     }
   }
 
-  // Coated-shelf sheen (M4): a glossy glaze wash over the ledge with
-  // drip streaks — a coated shelf reads at a glance in a still frame.
+  // Coated-shelf sheen (M4, contrast lifted in M5 per playtest
+  // carry-over): a glossy cream glaze wash with a bright diagonal
+  // gloss streak, a lit rim and drip streaks — a coated shelf
+  // reads instantly in a still frame, even under a pot.
   chamber.shelves.forEach((s, si) => {
     if (!run.coatedShelves.has(si)) return;
     const x0 = px(s.x), y0 = py(s.y);
-    ctx.fillStyle = 'rgba(243,229,207,0.20)';
+    ctx.fillStyle = 'rgba(246,232,200,0.42)';
     ctx.fillRect(x0 + cell * 0.06, y0 + cell * 0.06, cell * 0.88, cell * 0.66);
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.fillRect(x0 + cell * 0.12, y0 + cell * 0.1, cell * 0.3, cell * 0.08);
-    ctx.fillStyle = 'rgba(243,229,207,0.35)';
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath();
+    ctx.moveTo(x0 + cell * 0.14, y0 + cell * 0.66);
+    ctx.lineTo(x0 + cell * 0.42, y0 + cell * 0.08);
+    ctx.lineTo(x0 + cell * 0.58, y0 + cell * 0.08);
+    ctx.lineTo(x0 + cell * 0.3, y0 + cell * 0.66);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,246,224,0.85)';
+    ctx.lineWidth = Math.max(2, cell * 0.035);
+    ctx.strokeRect(x0 + cell * 0.06, y0 + cell * 0.06, cell * 0.88, cell * 0.66);
+    ctx.fillStyle = 'rgba(246,232,200,0.55)';
     for (let i = 0; i < 3; i++) {
-      ctx.fillRect(x0 + cell * (0.2 + i * 0.26), y0 + cell * 0.66, cell * 0.05, cell * 0.2);
+      ctx.fillRect(x0 + cell * (0.2 + i * 0.26), y0 + cell * 0.66, cell * 0.06, cell * 0.24);
     }
   });
 
@@ -1406,6 +1753,17 @@ function frame(now) {
       }
     }
     syncVis(state.vis, state.run, rawDt);
+    // Ambient embers (M5): shelved pots breathe a slow ember mote
+    // every beat — progress visible in the world, not just the HUD.
+    feel.emberT += rawDt;
+    if (feel.emberT > 0.4) {
+      feel.emberT = 0;
+      const shelvedPots = state.run.pots.filter((p) => potShelved(state.run.chamber, state.run, p));
+      if (shelvedPots.length > 0) {
+        const p = shelvedPots[Math.floor(Math.random() * shelvedPots.length)];
+        burst(p.x + 0.5, p.y + 0.4, '#ffb84d', 2);
+      }
+    }
     draw(state.run, state.vis, dt);
   } else if (state.phase === 'menu' || state.phase === 'chambers' || state.phase === 'howto' || state.phase === 'settings') {
     // Live attract demo: a demo keeper pushes pots along the solver
@@ -1520,6 +1878,7 @@ window.__kiln = {
     shakeAmp: feel.trauma * feel.trauma * 12 * save.settings.shake,
     flashEnabled: save.settings.flash,
     fxCounts: { ...feel.fxCounts },
+    workshop: !!workshopLayer.canvas,
     shelfGlows: (state.run || state.demoRun) ? potsShelved(state.run || state.demoRun) : 0,
   }),
   audio: () => ({ ...audioState, musicOn: save.settings.music, lift: musicLift(), voices: musicVoices() }),

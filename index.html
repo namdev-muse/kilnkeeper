@@ -15,6 +15,7 @@
   <div class="hud-left">
     <div id="hud-chamber">Chamber 1</div>
     <div id="hud-pots">Pots 0/1</div>
+    <div id="hud-pots-pips" aria-hidden="true"></div>
     <div class="locked-row">
       <button id="chip-glaze" class="locked-chip" type="button" title="Locked system">Glaze ?</button>
       <button id="chip-vents" class="locked-chip" type="button" title="Locked system">Vents ?</button>
@@ -34,15 +35,20 @@
 </div>
 
 <div id="dpad" class="hidden" aria-label="Step controls">
-  <button id="btn-up" type="button" aria-label="Step north">▲</button>
-  <button id="btn-left" type="button" aria-label="Step west">◀</button>
-  <button id="btn-down" type="button" aria-label="Step south">▼</button>
-  <button id="btn-right" type="button" aria-label="Step east">▶</button>
+  <button id="btn-up" type="button" aria-label="Step north"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 L21 19 L12 14.5 L3 19 Z"/></svg></button>
+  <button id="btn-left" type="button" aria-label="Step west"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 L19 3 L14.5 12 L19 21 Z"/></svg></button>
+  <button id="btn-down" type="button" aria-label="Step south"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20 L3 5 L12 9.5 L21 5 Z"/></svg></button>
+  <button id="btn-right" type="button" aria-label="Step east"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12 L5 21 L9.5 12 L5 3 Z"/></svg></button>
 </div>
 
 <div id="menu" class="screen">
   <div class="panel">
     <h1 class="title">KILN<span>KEEPER</span></h1>
+    <div class="pot-trio" aria-hidden="true">
+      <svg viewBox="0 0 48 40"><circle cx="24" cy="24" r="14" fill="#c26a3d"/><circle cx="24" cy="22" r="7" fill="#d98a54"/><circle cx="24" cy="22" r="4" fill="#3a2415"/><path d="M8 20 a6 6 0 0 0 0 8 M40 20 a6 6 0 0 1 0 8" stroke="#9a4f2a" stroke-width="3" fill="none"/><path d="M14 14 a12 12 0 0 1 8-4" stroke="#f3e5cf" stroke-width="2.5" fill="none" opacity="0.7"/></svg>
+      <svg viewBox="0 0 48 40"><ellipse cx="24" cy="22" rx="10" ry="16" fill="#c26a3d"/><ellipse cx="24" cy="20" rx="5" ry="7" fill="#d98a54"/><ellipse cx="24" cy="20" rx="3" ry="4.5" fill="#3a2415"/><path d="M19 10 v22 M24 8 v26 M29 10 v22" stroke="#9a4f2a" stroke-width="1.6" opacity="0.6"/></svg>
+      <svg viewBox="0 0 48 40"><rect x="11" y="9" width="26" height="26" rx="6" fill="#c26a3d"/><rect x="17" y="14" width="14" height="14" rx="3" fill="#d98a54"/><rect x="20.5" y="17.5" width="7" height="7" rx="1.5" fill="#3a2415"/><path d="M14 14 h20" stroke="#f3e5cf" stroke-width="2.5" opacity="0.7"/></svg>
+    </div>
     <p class="tagline">Push every clay pot onto its kiln shelf before your steps run out. Read the room — a pot wedged in a bare corner is lost.</p>
     <button id="btn-play" class="primary" type="button">Play</button>
     <button id="btn-chambers" type="button">Chambers</button>

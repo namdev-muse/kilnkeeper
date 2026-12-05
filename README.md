@@ -2,7 +2,7 @@
 
 A top-down pottery-kiln push puzzle built with vanilla Canvas 2D. Step into clay pots to push them onto the kiln shelves before your steps run out. Reading the room is the skill — a pot wedged in a bare corner is lost.
 
-**Status: v0.4.0 — M4 depth systems (glaze economy + heat vents live), live at https://namdev-muse.github.io/kilnkeeper/.**
+**Status: v0.5.0 — M5 PEAK graphics/menu max-out (dressed workshop backdrop, authored keeper/pot detail, HUD pot pips), live at https://namdev-muse.github.io/kilnkeeper/.**
 
 ![Kilnkeeper menu — the demo keeper at work behind the panels](docs/screenshots/menu-1280x720.png)
 
@@ -25,8 +25,8 @@ A top-down pottery-kiln push puzzle built with vanilla Canvas 2D. Step into clay
 | 2 | Two Shelves | 2 | 19 | 28 | Two pots, an interior brick stub, corner awareness |
 | 3 | The Corner Shelf | 3 | 27 | 36 | Three pots routed around a wall down the middle |
 | 4 | The Long Shelf | 3 | 28 | 37 | **Glaze intro** — no square shelf; coat one or the square pot has nowhere to set |
-| 5 | Three Corners | 3 | 32 | 41 | A shelf in every corner, none marked square; glaze one |
-| 6 | The Ash Pan | 3 | 34 | 43 | **Vent lift + glaze** — ride the shaft grates to the tall shelf; coat for the square pot |
+| 5 | Three Corners | 3 | 31 | 40 | A shelf in every corner, none marked square; glaze one |
+| 6 | The Ash Pan | 3 | 32 | 41 | **Vent lift + glaze** — ride the shaft grates to the tall shelf; coat for the square pot |
 | 7 | The Gauntlet | 3 | 36 | 45 | Wall stubs guard the shelves; glaze when the marks won't route |
 | 8 | Brick Crossing | 3 | 37 | 46 | A brick spine splits the room; no square shelf |
 | 9 | The Winding Flue | 3 | 44 | 53 | The flue winds the long way round; no square shelf |

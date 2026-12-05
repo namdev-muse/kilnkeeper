@@ -1,4 +1,4 @@
-// Kilnkeeper v0.4.0 — pure simulation core (no DOM, no Canvas).
+// Kilnkeeper v0.5.0 — pure simulation core (no DOM, no Canvas).
 // (M4 unlocks the two depth systems seeded at M1: the glaze economy
 // and heat vents go live in chambers 4+, and the BFS solver now
 // models jar collection + shelf coating so pars stay certified
@@ -40,7 +40,7 @@
 // budgeted so push-only / no-glaze / vent-blind play cannot fit
 // (bot-gated in tests/bot.js).
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 
 export const DIRS = [
   { name: 'N', x: 0, y: -1 },
@@ -195,16 +195,16 @@ export const CHAMBERS = [
       '#*.......*#',
       '#.........#',
       '#..$...$..#',
-      '#....@....#',
-      '#..$......#',
+      '#...@.....#',
       '#.........#',
+      '#..$......#',
       '#*...g....#',
       '###########',
     ],
     potShapes: ['round', 'tall', 'square'],
     shelfShapes: ['round', 'tall', 'tall'], // no square shelf: glaze required
     glazeEnabled: true,
-    budget: 41, parSteps: 32,
+    budget: 40, parSteps: 31,
   }),
   parseChamber({
     id: 6,
@@ -226,7 +226,7 @@ export const CHAMBERS = [
     shelfShapes: ['round', 'tall', 'tall'], // no square shelf: glaze required
     glazeEnabled: true,
     ventSchedule: { every: 4, dir: 0 }, // shaft grates blow north: the vent lift
-    budget: 43, parSteps: 34,
+    budget: 41, parSteps: 32,
   }),
   parseChamber({
     id: 7,
@@ -393,11 +393,23 @@ export function potShelved(chamber, run, pot) {
 // A pot is wedged when it sits in a corner (a wall on one vertical
 // side AND a wall on one horizontal side) without being shelved: it
 // can never be pushed again. Named as post-action state feedback.
+// M5 fix (M4 playtest carry-over): a pot waiting on a LIVE vent
+// grate is not wedged when the next blow can slide it out — the
+// vent rescue is real, so the wedged naming must not fire. If the
+// slide target is a wall, the blow cannot rescue it and it stays
+// wedged. (Pot/keeper occupancy of the target is transient, so
+// only the wall check counts here.)
 export function potWedged(chamber, run, pot) {
   if (potShelved(chamber, run, pot)) return false;
   const vertWall = isWall(chamber, pot.x, pot.y - 1) || isWall(chamber, pot.x, pot.y + 1);
   const horizWall = isWall(chamber, pot.x - 1, pot.y) || isWall(chamber, pot.x + 1, pot.y);
-  return vertWall && horizWall;
+  if (!(vertWall && horizWall)) return false;
+  const sched = chamber.ventSchedule;
+  if (sched && chamber.vents.some((v) => v.x === pot.x && v.y === pot.y)) {
+    const vd = DIRS[sched.dir];
+    if (!isWall(chamber, pot.x + vd.x, pot.y + vd.y)) return false;
+  }
+  return true;
 }
 
 // ---------------------------------------------------------------- runs
@@ -529,8 +541,10 @@ export function step(run, dir) {
   // slide one cell in the vent direction if free. Deterministic order
   // (pot index order). Empty schedule in M1 — vents are inert floor.
   let ventSlides = 0;
+  let ventBlow = false; // M5: the schedule fired this step (even with no pot to slide)
   const sched = chamber.ventSchedule;
   if (sched && sched.every > 0 && run.steps % sched.every === 0) {
+    ventBlow = true;
     const vd = DIRS[sched.dir];
     for (const pot of run.pots) {
       const onVent = chamber.vents.some((v) => v.x === pot.x && v.y === pot.y);
@@ -556,6 +570,7 @@ export function step(run, dir) {
     pot: pushed,
     wedged: wedgedNow,
     ventSlides,
+    ventBlow,
     collectedJar,
     newlyShelved: run.shelvedCount > beforeShelved,
   };
