@@ -1,4 +1,4 @@
-// Kilnkeeper v0.3.0 — headless browser render check.
+// Kilnkeeper v0.4.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (a demo keeper pushes pots
@@ -139,13 +139,13 @@ try {
     const primaries = [...document.querySelectorAll('#menu button.primary')];
     return primaries.length === 1 && primaries[0].id === 'btn-play';
   }));
-  check('menu shows the game version (M2 fix: live version verifiable by eye)', /Kilnkeeper v0\.3\.0/.test(menuText), menuText.slice(0, 200));
+  check('menu shows the game version (M2 fix: live version verifiable by eye)', /Kilnkeeper v0\.4\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
   check('menu lists 12 chambers (M2)', await page.evaluate(() => window.__kiln.chambers().length === 12));
-  check('hook reports version 0.3.0', await page.evaluate(() => window.__kiln.version === '0.3.0'));
-  check('hook certifies pars 9/19/27/28/30/33/34/36/44/47/56/69', await page.evaluate(() => {
+  check('hook reports version 0.4.0', await page.evaluate(() => window.__kiln.version === '0.4.0'));
+  check('hook certifies pars 9/19/27/28/32/34/36/37/44/47/58/71 (M4 re-certified)', await page.evaluate(() => {
     const cs = window.__kiln.chambers();
-    const want = [9, 19, 27, 28, 30, 33, 34, 36, 44, 47, 56, 69];
+    const want = [9, 19, 27, 28, 32, 34, 36, 37, 44, 47, 58, 71];
     return cs.length === 12 && cs.every((c, i) => c.parSteps === want[i]);
   }));
   const demo1 = await page.evaluate(() => ({ info: window.__kiln.info(), demoChamber: window.__kiln.state.demoChamber }));
@@ -262,8 +262,8 @@ try {
     await page.evaluate(() => document.getElementById('hud-toast').textContent));
   await page.click('#chip-vents');
   await page.waitForTimeout(200);
-  check('locked vents slot names its lock', await page.evaluate(() =>
-    /locked/i.test(document.getElementById('hud-toast').textContent)),
+  check('cold vents slot names why (no schedule in this chamber)', await page.evaluate(() =>
+    /cold/i.test(document.getElementById('hud-toast').textContent)),
     await page.evaluate(() => document.getElementById('hud-toast').textContent));
 
   // Wedged naming: shove the pot into the NE bare corner (7,1).
@@ -369,6 +369,61 @@ try {
     return /Best 1950/.test(card.textContent) && /RANK S/.test(card.textContent);
   }), await page.evaluate(() => document.querySelectorAll('#chamber-grid .level-card')[0].textContent));
   await page.click('#btn-chambers-back');
+  await page.waitForFunction(() => window.__kiln.state.phase === 'menu', null, { timeout: 5000 });
+
+  // M4 depth systems: glaze economy (chamber 4) + heat vents (chamber 6).
+  await page.goto(`http://127.0.0.1:${port}/?chamber=4`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForFunction(() => window.__kiln && window.__kiln.state.phase === 'playing' && window.__kiln.state.chamberId === 4, null, { timeout: 60000 });
+  check('M4: glaze chip is live in chamber 4 (pips, not a ? slot)', await page.evaluate(() => {
+    const chip = document.getElementById('chip-glaze');
+    return chip.classList.contains('live') && /Glaze/.test(chip.textContent) && !/\?/.test(chip.textContent);
+  }), await page.evaluate(() => document.getElementById('chip-glaze').textContent));
+  // Keeper starts at (2,5); the jar sits at (2,7) — two steps south collect it.
+  const jarTest = await page.evaluate(() => {
+    window.__kiln.step('S');
+    window.__kiln.step('S');
+    const i = window.__kiln.info();
+    return { held: i.glazeHeld, jarFx: window.__kiln.feel().fxCounts.jar, chip: document.getElementById('chip-glaze').textContent };
+  });
+  check('M4: stepping onto a jar collects it (held + bundle + chip pip)',
+    jarTest.held === 1 && jarTest.jarFx >= 1 && /●/.test(jarTest.chip), JSON.stringify(jarTest));
+  // Arm coat mode via the chip, then a REAL canvas click on shelf (1,8) coats it.
+  await page.click('#chip-glaze');
+  await page.waitForTimeout(200);
+  check('M4: Glaze chip arms coat mode', await page.evaluate(() =>
+    window.__kiln.info().coatMode === true && /Tap a shelf/.test(document.getElementById('chip-glaze').textContent)));
+  const shelfPoint = await page.evaluate(() => window.__kiln.cellScreen(1, 8));
+  await page.mouse.click(shelfPoint.x, shelfPoint.y);
+  await page.waitForTimeout(300);
+  check('M4: tapping a shelf in coat mode spends the jar and glazes it', await page.evaluate(() => {
+    const i = window.__kiln.info();
+    return i.coatedShelves.includes(2) && i.glazeHeld === 0 && window.__kiln.feel().fxCounts.coat >= 1;
+  }), JSON.stringify(await page.evaluate(() => window.__kiln.info())));
+  await shot(page, 'glaze-chamber4-1280x720.png');
+
+  await page.goto(`http://127.0.0.1:${port}/?chamber=6`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForFunction(() => window.__kiln && window.__kiln.state.phase === 'playing' && window.__kiln.state.chamberId === 6, null, { timeout: 60000 });
+  check('M4: vents chip names the schedule in chamber 6 (blow north, countdown)', await page.evaluate(() =>
+    /Vents N · \d+/.test(document.getElementById('chip-vents').textContent)),
+    await page.evaluate(() => document.getElementById('chip-vents').textContent));
+  // Replay the solver route through public hooks; the vent lift must fire.
+  const ventTest = await page.evaluate(() => {
+    const sol = window.__kiln.solution(6);
+    let ventFx = 0;
+    for (const a of sol.path) {
+      if (a.startsWith('COAT')) window.__kiln.coat(parseInt(a.slice(4), 10));
+      else window.__kiln.step(a);
+      ventFx = window.__kiln.feel().fxCounts.vent;
+      if (window.__kiln.info().phase !== 'playing') break;
+    }
+    const i = window.__kiln.info();
+    return { ventFx, phase: i.phase, steps: i.steps, coatFx: window.__kiln.feel().fxCounts.coat };
+  });
+  check('M4: chamber 6 solver route wins using BOTH systems (vent lift + coat)',
+    ventTest.phase === 'won' && ventTest.ventFx >= 1 && ventTest.coatFx >= 1, JSON.stringify(ventTest));
+  await page.waitForFunction(() => window.__kiln.state.phase === 'complete', null, { timeout: 10000 });
+  await shot(page, 'ventlift-chamber6-1280x720.png');
+  await page.evaluate(() => window.__kiln.quitToMenu());
   await page.waitForFunction(() => window.__kiln.state.phase === 'menu', null, { timeout: 5000 });
 
   // Deep links.

@@ -1,10 +1,11 @@
-// Kilnkeeper v0.2.0 — size sweep screenshots.
+// Kilnkeeper v0.4.0 — size sweep screenshots.
 // Serves the game dir over local HTTP and captures the menu + gameplay
 // at 1280x720, 2560x1080 and 1080x2340 (portrait), plus chamber 2,
-// chamber 3 and a fail state at 1280x720. Inspect every shot by eye:
-// no clipped or overlapping elements, no cut-off text, HUD fits. The
-// 1280x720 menu + gameplay shots are also copied to docs/screenshots/
-// for the README.
+// chamber 3, the chamber 6 vent lift, a late chamber 12 active-play
+// shot and a fail state at 1280x720 (M4 scorecard evidence: late-game
+// + fail states). Inspect every shot by eye: no clipped or
+// overlapping elements, no cut-off text, HUD fits. The 1280x720 menu
+// + gameplay shots are also copied to docs/screenshots/ for the README.
 //
 // Run: node tests/screenshots.js (Firefox by default — headless
 // Chromium throttles rAF in this VM; PW_BROWSER=chromium for the shell).
@@ -121,6 +122,31 @@ try {
       await page.evaluate(() => { window.__kiln.step('E'); window.__kiln.step('E'); });
       await page.waitForTimeout(900);
       await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'chamber3-1280x720.png') });
+      // M4: chamber 6 vent lift — push the tall pot onto the shaft
+      // grates so the shot shows live vents + glaze chip mid-play.
+      await page.goto(`http://127.0.0.1:${port}/?chamber=6`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.waitForFunction(() => window.__kiln.state.phase === 'playing' && window.__kiln.state.chamberId === 6, null, { timeout: 5000 });
+      await page.evaluate(() => {
+        const sol = window.__kiln.solution(6);
+        for (const a of sol.path.slice(0, 14)) {
+          if (a.startsWith('COAT')) window.__kiln.coat(parseInt(a.slice(4), 10));
+          else window.__kiln.step(a);
+        }
+      });
+      await page.waitForTimeout(900);
+      await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'ventlift-chamber6-1280x720.png') });
+      // M4: late-game active play (chamber 12, vent finale).
+      await page.goto(`http://127.0.0.1:${port}/?chamber=12`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.waitForFunction(() => window.__kiln.state.phase === 'playing' && window.__kiln.state.chamberId === 12, null, { timeout: 5000 });
+      await page.evaluate(() => {
+        const sol = window.__kiln.solution(12);
+        for (const a of sol.path.slice(0, 20)) {
+          if (a.startsWith('COAT')) window.__kiln.coat(parseInt(a.slice(4), 10));
+          else window.__kiln.step(a);
+        }
+      });
+      await page.waitForTimeout(900);
+      await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'late-chamber12-1280x720.png') });
       // Fail state: pace out the budget, capture the game-over screen.
       await page.goto(`http://127.0.0.1:${port}/?chamber=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await page.waitForFunction(() => window.__kiln.state.phase === 'playing', null, { timeout: 5000 });

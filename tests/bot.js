@@ -1,10 +1,17 @@
-// Kilnkeeper v0.2.0 — bot harness (anti-slop gates).
+// Kilnkeeper v0.4.0 — bot harness (anti-slop gates).
 // Run: node tests/bot.js
 //
 // Gates:
-//  - Decision bot (BFS solver over keeper + pot cells, replayed
-//    through the public step() hook) clears every chamber within
-//    budget, in exactly parSteps.
+//  - Decision bot (A* solver over keeper + pot cells + glaze state,
+//    replayed through the public step()/coatShelf() hooks) clears
+//    every chamber within budget, in exactly parSteps.
+//  - One-strategy bots FAIL the chambers that need the systems
+//    (M4 depth gate): the no-glaze bot (shape-only solver, never
+//    coats) cannot clear any glaze chamber within budget — late
+//    chambers duplicate a shelf mark so one pot shape has no shelf
+//    at all without coating; the vent-blind bot (solver that
+//    pretends the room is static) replays its route on the real
+//    chamber and does not win any vent chamber.
 //  - No-input bot loses every chamber (starting state unwon).
 //  - Push-blind spam bots lose every chamber: one fixed direction
 //    forever, and a chase-the-pot bot that always steps toward the
@@ -15,7 +22,16 @@
 //    the skill, flailing is not. Budgets sit at par+9 so wrong
 //    pushes wedge pots or spend the budget before luck can shelve
 //    every pot (verified 0/500 per chamber during M1 tuning).
-import { CHAMBERS, startRun, step, solve, mulberry32 } from '../physics.js';
+import { CHAMBERS, startRun, step, coatShelf, solve, mulberry32 } from '../physics.js';
+
+function replayPath(run, path) {
+  for (const a of path) {
+    if (typeof a === 'object') coatShelf(run, a.coat);
+    else step(run, a);
+    if (run.phase !== 'playing') break;
+  }
+  return run;
+}
 
 let failed = 0;
 function check(name, cond, extra) {
@@ -29,14 +45,29 @@ for (const chamber of CHAMBERS) {
   const sol = solve(chamber);
   check(`chamber ${chamber.id} ${chamber.name}: solver finds a solution`, sol !== null);
   if (sol) {
-    const run = startRun(chamber.id);
-    for (const d of sol.path) step(run, d);
+    const run = replayPath(startRun(chamber.id), sol.path);
     check(`chamber ${chamber.id}: decision bot clears within budget`,
       run.phase === 'won' && run.steps <= chamber.budget,
       `phase=${run.phase} steps=${run.steps}/${chamber.budget}`);
     check(`chamber ${chamber.id}: decision bot steps == parSteps (${chamber.parSteps})`,
       sol.steps === chamber.parSteps && run.steps === chamber.parSteps,
       `solver=${sol.steps} replayed=${run.steps}`);
+  }
+
+  // M4 one-strategy gates: the systems must be necessary, not decor.
+  if (chamber.glazeEnabled) {
+    const noGlaze = solve(chamber, { allowCoat: false });
+    const ngRun = noGlaze ? replayPath(startRun(chamber.id), noGlaze.path) : null;
+    check(`chamber ${chamber.id}: no-glaze (push-only) bot fails`,
+      !ngRun || ngRun.phase !== 'won',
+      noGlaze ? `shapeOnlyPar=${noGlaze.steps} replay=${ngRun.phase}` : 'shape-only unsolvable within budget');
+  }
+  if (chamber.ventSchedule) {
+    const blind = solve(chamber, { ignoreVents: true });
+    const vbRun = blind ? replayPath(startRun(chamber.id), blind.path) : null;
+    check(`chamber ${chamber.id}: vent-blind bot fails`,
+      !vbRun || vbRun.phase !== 'won',
+      blind ? `ventBlindPar=${blind.steps} replay=${vbRun.phase}` : 'no static-room route');
   }
 
   const idle = startRun(chamber.id);

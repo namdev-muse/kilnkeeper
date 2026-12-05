@@ -1,10 +1,19 @@
-// Kilnkeeper v0.1.0 — smoke tests for the pure sim (physics.js).
+// Kilnkeeper v0.4.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, CHAMBERS, chamberById, createRun, startRun, step, coatShelf,
   solve, solveFrom, rankFor, potsShelved, potShelved, potWedged,
   shelfAccepts, isWall, GLAZE_CAPACITY,
 } from '../physics.js';
+
+function replayPath(run, path) {
+  for (const a of path) {
+    if (typeof a === 'object') coatShelf(run, a.coat);
+    else step(run, a);
+    if (run.phase !== 'playing') break;
+  }
+  return run;
+}
 
 let passed = 0;
 let failed = 0;
@@ -14,7 +23,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Kilnkeeper ' + VERSION);
-check('version is 0.3.0', VERSION === '0.3.0', VERSION);
+check('version is 0.4.0', VERSION === '0.4.0', VERSION);
 
 // Synthetic chamber builder for rule tests (same parse shape as the
 // shipped chambers, built by hand here).
@@ -55,11 +64,29 @@ check('12 chambers defined (M2)', CHAMBERS.length === 12);
 check('solver pars strictly increasing (difficulty curve)',
   CHAMBERS.every((c, i) => i === 0 || c.parSteps > CHAMBERS[i - 1].parSteps),
   CHAMBERS.map((c) => c.parSteps).join(','));
+const GLAZE_CHAMBERS = [4, 5, 6, 7, 8, 9, 10, 11];
+const VENT_CHAMBERS = [6, 12];
+check('M4: glaze live in chambers 4-11 (core taught clean in 1-3; C12 is the vent finale)',
+  CHAMBERS.every((c) => c.glazeEnabled === GLAZE_CHAMBERS.includes(c.id)),
+  CHAMBERS.map((c) => `${c.id}:${c.glazeEnabled ? 'glaze' : '-'}`).join(' '));
+check('M4: vents live in chambers 6 (vent lift) and 12 (highway grates)',
+  CHAMBERS.every((c) => (c.ventSchedule !== null) === VENT_CHAMBERS.includes(c.id)),
+  CHAMBERS.map((c) => `${c.id}:${c.ventSchedule ? 'vent' : '-'}`).join(' '));
 for (const c of CHAMBERS) {
   check(`chamber ${c.id} ${c.name}: budget above par`, c.budget > c.parSteps, `budget=${c.budget} par=${c.parSteps}`);
   check(`chamber ${c.id}: pots and shelves present`, c.potStarts.length >= 1 && c.shelves.length >= c.potStarts.length);
-  check(`chamber ${c.id}: glaze locked off (M4 unlocks)`, c.glazeEnabled === false);
-  check(`chamber ${c.id}: vent schedule empty (vents inert until M4)`, c.ventSchedule === null);
+  if (c.glazeEnabled) {
+    check(`chamber ${c.id}: glaze jars on the floor`, c.jarStarts.length >= 1, `jars=${c.jarStarts.length}`);
+    check(`chamber ${c.id}: shape-only (no-glaze) solver cannot clear within budget`,
+      solve(c, { allowCoat: false }) === null);
+  }
+  if (c.ventSchedule) {
+    check(`chamber ${c.id}: vent grates present`, c.vents.length >= 1, `vents=${c.vents.length}`);
+    const blind = solve(c, { ignoreVents: true });
+    const blindRun = blind ? replayPath(startRun(c.id), blind.path) : null;
+    check(`chamber ${c.id}: vent-blind route does not win on the real chamber`,
+      !blindRun || blindRun.phase !== 'won', blind ? `blindPar=${blind.steps} replay=${blindRun.phase}` : 'no static route');
+  }
   const run = startRun(c.id);
   check(`chamber ${c.id}: starting state is NOT won (no-input loses)`,
     run.phase === 'playing' && run.shelvedCount < c.potStarts.length,
@@ -70,7 +97,17 @@ for (const c of CHAMBERS) {
   if (sol) {
     check(`chamber ${c.id}: solver steps match parSteps`, sol.steps === c.parSteps, `solver=${sol.steps} par=${c.parSteps}`);
     check(`chamber ${c.id}: solver steps within budget`, sol.steps <= c.budget);
+    const replay = replayPath(startRun(c.id), sol.path);
+    check(`chamber ${c.id}: solver path replays to a win via public inputs`,
+      replay.phase === 'won' && replay.steps === c.parSteps, `phase=${replay.phase} steps=${replay.steps}`);
   }
+}
+{
+  // M4: the glaze solver's winning line really spends a coat.
+  const sol = solve(chamberById(4));
+  check('M4: chamber 4 solver path includes a coat action',
+    !!sol && sol.path.some((a) => typeof a === 'object' && 'coat' in a),
+    sol ? sol.path.map((a) => (typeof a === 'object' ? 'COAT' + a.coat : a)).join(',') : 'no solution');
 }
 
 // --- movement + push rules ------------------------------------------------------
@@ -245,7 +282,7 @@ check('startRun rejects unknown chamber', startRun(999) === null);
 check('chamberById rejects unknown chamber', chamberById(999) === null);
 check('outside the room counts as wall', isWall(CHAMBERS[0], -1, 0) && isWall(CHAMBERS[0], 99, 99));
 
-// --- seeded glaze economy (M4 system, unit-tested, locked in M1) ----------------
+// --- glaze economy rules (seeded M1, live M4) -----------------------------------
 {
   const chamber = synthetic({
     map: [
@@ -338,7 +375,7 @@ check('outside the room counts as wall', isWall(CHAMBERS[0], -1, 0) && isWall(CH
     `held=${run.glazeHeld} jar4taken=${run.jars[3].taken}`);
 }
 
-// --- seeded heat vents (M4 system, unit-tested, inert in M1) --------------------
+// --- heat vent rules (seeded M1, live M4) ---------------------------------------
 {
   const chamber = synthetic({
     map: [
@@ -396,7 +433,7 @@ check('outside the room counts as wall', isWall(CHAMBERS[0], -1, 0) && isWall(CH
     `pot=(${run2.pots[0].x},${run2.pots[0].y})`);
 }
 {
-  // M1 chambers: vents exist in the room but the empty schedule keeps them inert.
+  // Core chambers 1-3: vents exist in the room but the empty schedule keeps them inert.
   const run = startRun(2);
   const vent = run.chamber.vents[0];
   check('vents: chamber 2 draws a vent cell (seeded visual)', !!vent);
