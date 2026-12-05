@@ -1,5 +1,23 @@
 # Kilnkeeper — devlog
 
+## v0.4.0 — M4 depth systems (2026-12-05)
+
+The two systems seeded at M1 go live, and the campaign is rebuilt around them. Pars re-certified under the full rules: 9, 19, 27, 28, 32, 34, 36, 37, 44, 47, 58, 71 (strictly increasing; budgets stay par + 9).
+
+**What's new in 0.4.0**:
+- **Glaze economy (chambers 4–11):** shelves take only their painted shape (round / tall / square) unless coated. Step onto a glaze jar to carry it (max 3, drawn on the keeper's belt); tap the Glaze chip (or press G), then tap a shelf to spend a jar — a glazed shelf takes any pot and shows a glossy sheen. A pot resting on the wrong-marked shelf gets a dashed cream ring, a named toast and a HUD hint. Late chambers duplicate a shelf mark so one pot shape has NO shelf at all without coating — glaze is required, not optional.
+- **Heat vents (chambers 6 and 12):** live grates blow on schedule (chevron + pulsing heat + chip countdown). Chamber 6, The Ash Pan, is a vent lift: the tall pot's shelf sits atop a shaft the keeper cannot climb — push the pot onto the grates and let the north blow carry it up. Chamber 12's highway grates blow west every 5 steps across the only north–south route.
+- **Solver:** the BFS became an exact A* over (keeper, pots in identity order, jars-taken mask, coated-shelves mask, vent phase) with an admissible pot-distance heuristic and dead-square (pull-reachability) pruning. Coat actions cost 0 steps and are generated only at need. It certifies every par under the full rules and doubles as the one-strategy bot oracle (`allowCoat: false`, `ignoreVents: true`).
+- **Chamber order:** The Ash Pan (vent lift + glaze) moved to chamber 6 and Brick Crossing (glaze) to chamber 8 so the par curve stays strictly increasing under the new rules.
+- New feedback bundles: jar clink + GLAZE pop, coat brush + sheen, vent whoosh + heat particles, wrong-shelf clunk — all named, all within the input frame.
+
+**Gates**: smoke 185/185 (par certification on all 12 under full rules, shape-only solver finds no solution in any glaze chamber, vent-blind replays fail chambers 6 and 12); bot gates — decision bot clears all 12 at par via public step/coat inputs, no-glaze bot fails chambers 4–11, vent-blind bot fails 6 and 12, random 0/50, spam/no-input fail; render check 68/68 (jar pickup, chip-armed coat via real canvas click, chamber 6 route wins using both systems) + size sweep at 3 sizes inspected by eye; visual scorecard 2.0 average (M4 baseline — M5 owns the PEAK pass); live tap-only FUN playtest.
+
+**Known limits (honest list)**:
+- Vents are live in 2 of 12 chambers (6 and 12). Glaze-on + vent-on chambers beyond the Ash Pan exploded the exact solver's state space (4M-state cap); the flue chambers run glaze-only rather than ship uncertified pars.
+- Chamber 6's exact solve takes ~40s in tests (vent phase × glaze state) — players never wait on it; the menu demo still cycles chambers 1–3 only.
+- Scorecard sits at 2.0 average with no category at 3 yet — that is M5's job (PEAK bar: ≥2.5, hero/world/lighting/UI at 3).
+
 ## v0.3.0 — M3 feel & juice (2026-12-05)
 
 Every event now fires its full feedback bundle. The sim is unchanged — this milestone is all presentation.
