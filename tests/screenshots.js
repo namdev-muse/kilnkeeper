@@ -1,4 +1,4 @@
-// Kilnkeeper v0.4.0 — size sweep screenshots.
+// Kilnkeeper v0.5.0 — size sweep screenshots.
 // Serves the game dir over local HTTP and captures the menu + gameplay
 // at 1280x720, 2560x1080 and 1080x2340 (portrait), plus chamber 2,
 // chamber 3, the chamber 6 vent lift, a late chamber 12 active-play
@@ -135,6 +135,16 @@ try {
       });
       await page.waitForTimeout(900);
       await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'ventlift-chamber6-1280x720.png') });
+      // M5: motion sequence for the signature push (anticipation →
+      // slide → settle with dust), 3 frames across one push tween.
+      await page.goto(`http://127.0.0.1:${port}/?chamber=1`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.waitForFunction(() => window.__kiln.state.phase === 'playing', null, { timeout: 5000 });
+      await page.evaluate(() => window.__kiln.step('E'));
+      await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'motion-push-1-1280x720.png') });
+      await page.waitForTimeout(180);
+      await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'motion-push-2-1280x720.png') });
+      await page.waitForTimeout(420);
+      await page.screenshot({ timeout: 300000, path: path.join(SHOTS_DIR, 'motion-push-3-1280x720.png') });
       // M4: late-game active play (chamber 12, vent finale).
       await page.goto(`http://127.0.0.1:${port}/?chamber=12`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       await page.waitForFunction(() => window.__kiln.state.phase === 'playing' && window.__kiln.state.chamberId === 12, null, { timeout: 5000 });

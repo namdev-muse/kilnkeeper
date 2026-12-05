@@ -1,4 +1,4 @@
-// Kilnkeeper v0.4.0 — smoke tests for the pure sim (physics.js).
+// Kilnkeeper v0.5.0 — smoke tests for the pure sim (physics.js).
 // Run: node tests/smoke.js
 import {
   VERSION, CHAMBERS, chamberById, createRun, startRun, step, coatShelf,
@@ -23,7 +23,7 @@ function check(name, cond, extra) {
 }
 
 console.log('smoke: Kilnkeeper ' + VERSION);
-check('version is 0.4.0', VERSION === '0.4.0', VERSION);
+check('version is 0.5.0', VERSION === '0.5.0', VERSION);
 
 // Synthetic chamber builder for rule tests (same parse shape as the
 // shipped chambers, built by hand here).
@@ -442,6 +442,57 @@ check('outside the room counts as wall', isWall(CHAMBERS[0], -1, 0) && isWall(CH
   step(run, 'N'); step(run, 'S'); step(run, 'N'); step(run, 'S');
   check('vents: empty M1 schedule never slides a pot',
     run.pots[0].x === before.x && run.pots[0].y === before.y);
+}
+
+// --- M5 carry-over fixes --------------------------------------------------------
+{
+  // Wedged-on-vent: a pot cornered on a LIVE grate whose blow can
+  // slide it out is NOT wedged (the vent rescue is real). Same
+  // corner with no schedule, or with the slide target walled, IS.
+  const cornerMap = [
+    '########',
+    '#^.....#',
+    '#......#',
+    '#.@..*.#',
+    '########',
+  ];
+  const live = synthetic({ map: cornerMap, ventSchedule: { every: 3, dir: 1 }, budget: 40 });
+  const liveRun = createRun(live);
+  liveRun.pots.push({ x: 1, y: 1, shape: 'round' });
+  check('M5: pot cornered on a live vent with a free slide target is not wedged',
+    potWedged(live, liveRun, liveRun.pots[0]) === false);
+  const cold = synthetic({ map: cornerMap, budget: 40 });
+  const coldRun = createRun(cold);
+  coldRun.pots.push({ x: 1, y: 1, shape: 'round' });
+  check('M5: same corner with no vent schedule is wedged',
+    potWedged(cold, coldRun, coldRun.pots[0]) === true);
+  const walled = synthetic({ map: cornerMap, ventSchedule: { every: 3, dir: 0 }, budget: 40 });
+  const walledRun = createRun(walled);
+  walledRun.pots.push({ x: 1, y: 1, shape: 'round' });
+  check('M5: vent blow into a wall cannot rescue — still wedged',
+    potWedged(walled, walledRun, walledRun.pots[0]) === true);
+}
+{
+  // Empty vent blow: the schedule fires with no pot on a grate —
+  // the event names the blow (ventBlow) with zero slides, so the
+  // shell can fire its feedback bundle instead of staying silent.
+  const chamber = synthetic({
+    map: [
+      '#########',
+      '#.@$....#',
+      '#....^.*#',
+      '#########',
+    ],
+    ventSchedule: { every: 2, dir: 1 },
+    budget: 40,
+  });
+  const run = createRun(chamber);
+  step(run, 'N'); // step 1 (denied? keeper at (2,1), north is wall — use S instead)
+  step(run, 'S'); // step 1: keeper to (2,2)
+  step(run, 'N'); // step 2: schedule fires, no pot on the grate
+  check('M5: empty vent blow is named in the event (ventBlow, 0 slides)',
+    run.lastEvent && run.lastEvent.ventBlow === true && run.lastEvent.ventSlides === 0,
+    JSON.stringify(run.lastEvent));
 }
 
 console.log(`smoke: ${passed}/${passed + failed} passed`);

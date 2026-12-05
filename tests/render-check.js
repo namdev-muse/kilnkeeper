@@ -1,4 +1,4 @@
-// Kilnkeeper v0.4.0 — headless browser render check.
+// Kilnkeeper v0.5.0 — headless browser render check.
 // Serves the game dir over local HTTP, loads it in a headless browser,
 // and asserts the M1 build by hook and by eye:
 //   - the menu renders over a LIVE demo (a demo keeper pushes pots
@@ -139,13 +139,15 @@ try {
     const primaries = [...document.querySelectorAll('#menu button.primary')];
     return primaries.length === 1 && primaries[0].id === 'btn-play';
   }));
-  check('menu shows the game version (M2 fix: live version verifiable by eye)', /Kilnkeeper v0\.4\.0/.test(menuText), menuText.slice(0, 200));
+  check('menu shows the game version (M2 fix: live version verifiable by eye)', /Kilnkeeper v0\.5\.0/.test(menuText), menuText.slice(0, 200));
   check('no engine text on the player-facing menu', !/three\.js|canvas 2d|webgl/i.test(menuText));
   check('menu lists 12 chambers (M2)', await page.evaluate(() => window.__kiln.chambers().length === 12));
-  check('hook reports version 0.4.0', await page.evaluate(() => window.__kiln.version === '0.4.0'));
-  check('hook certifies pars 9/19/27/28/32/34/36/37/44/47/58/71 (M4 re-certified)', await page.evaluate(() => {
+  check('hook reports version 0.5.0', await page.evaluate(() => window.__kiln.version === '0.5.0'));
+  check('M5: dressed workshop backdrop is built behind the menu', await page.evaluate(() =>
+    window.__kiln.feel().workshop === true));
+  check('hook certifies pars 9/19/27/28/31/32/36/37/44/47/58/71 (M5 re-certified: wedged-on-vent fix exposed C6 true par 32, C5 retuned to 31)', await page.evaluate(() => {
     const cs = window.__kiln.chambers();
-    const want = [9, 19, 27, 28, 32, 34, 36, 37, 44, 47, 58, 71];
+    const want = [9, 19, 27, 28, 31, 32, 36, 37, 44, 47, 58, 71];
     return cs.length === 12 && cs.every((c, i) => c.parSteps === want[i]);
   }));
   const demo1 = await page.evaluate(() => ({ info: window.__kiln.info(), demoChamber: window.__kiln.state.demoChamber }));
@@ -184,6 +186,10 @@ try {
   check('dynamic hint names pots to shelve (current state, no oracle)', await page.evaluate(() =>
     /pot to shelve|pots to shelve/.test(document.getElementById('hud-hint').textContent)),
     await page.evaluate(() => document.getElementById('hud-hint').textContent));
+  check('M5: HUD shows one shape pip per pot (round pip, unshelved)', await page.evaluate(() => {
+    const pips = document.querySelectorAll('#hud-pots-pips .pot-pip');
+    return pips.length === 1 && pips[0].classList.contains('pip-round') && !pips[0].classList.contains('shelved');
+  }));
   const audio = await page.evaluate(() => window.__kiln.audio());
   check('music loop runs after Play (audio live, scheduler on)', audio.hasAudio && audio.musicOn && audio.musicPlaying, JSON.stringify(audio));
   check('chamber 1 starts unwon with the pot unshelved', await page.evaluate(() => {
@@ -406,6 +412,17 @@ try {
   check('M4: vents chip names the schedule in chamber 6 (blow north, countdown)', await page.evaluate(() =>
     /Vents N · \d+/.test(document.getElementById('chip-vents').textContent)),
     await page.evaluate(() => document.getElementById('chip-vents').textContent));
+  // M5: an empty blow (schedule fires, no pot on a grate) still
+  // fires its feedback bundle — never silence. Keeper paces east
+  // along row 2; step 4 fires the schedule with no pot on a grate.
+  const emptyBlow = await page.evaluate(() => {
+    for (let i = 0; i < 4; i++) window.__kiln.step('E');
+    const f = window.__kiln.feel().fxCounts;
+    return { ventBlow: f.ventBlow, vent: f.vent, steps: window.__kiln.info().steps };
+  });
+  check('M5: empty vent blow fires its bundle (ventBlow counter, no slides)',
+    emptyBlow.steps === 4 && emptyBlow.ventBlow >= 1 && emptyBlow.vent === 0, JSON.stringify(emptyBlow));
+  await page.evaluate(() => window.__kiln.startChamber(6));
   // Replay the solver route through public hooks; the vent lift must fire.
   const ventTest = await page.evaluate(() => {
     const sol = window.__kiln.solution(6);
