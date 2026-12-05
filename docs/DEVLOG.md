@@ -1,5 +1,21 @@
 # Kilnkeeper — devlog
 
+## v0.5.0 — M5 PEAK graphics/menu max-out (2026-12-05)
+
+The room no longer floats in a void: it sits inside a dressed pottery workshop. This milestone is presentation + two M4 carry-over fixes; the sim rules are unchanged except where noted.
+
+**What's new in 0.5.0**:
+- **Workshop backdrop:** pre-rendered plank back wall, top beam with hanging tools (tongs, paddle, brush, wire cutter), side shelf units crowded with dim finished pots, wood-plank floor, and a brick kiln-mouth arch at bottom center — with animated kiln-flame flicker, two swaying lanterns with warm light pools, and the existing ember motes.
+- **Authored detail:** floor tiles get four procedural variants (ash smudge / hairline crack / ash pile / kiln scorch) instead of one repeating stamp; walls cast ledge shadows onto the floor; shelves get plank grain + iron brackets; pots gain lug handles, worn cream painted bands, rib lines (tall), corner studs (square) and a glassy highlight; the keeper gains arms with hands, an apron pocket, a belt with buckle and a dark silhouette outline.
+- **Menu/HUD showpiece:** the three pot shapes as the game's mark under the title, animated title ember glow, riveted brick-plate panels, screen fade transitions, authored SVG chevrons on the step buttons, chamber cards with ledge-plank edges + par/pot counts, and per-pot shape pips in the HUD that fill ember as each pot is shelved. Shelved pots breathe occasional ember motes in the room.
+- **M4 carry-over fixes:** a pot waiting on a live vent grate is no longer named wedged when the next blow can slide it out (`potWedged` exempts vent cells with a free slide target — this also corrected the solver's pruning, exposing chamber 6's true par of 32; chamber 5 was retuned to par 31 so the curve stays strictly increasing: 9, 19, 27, 28, 31, 32, 36, 37, 44, 47, 58, 71); empty vent blows now fire heat particles + a soft whoosh instead of silence; the coated-shelf sheen is high-contrast (bright gloss streak + lit rim).
+
+**Gates**: smoke 189/189 (new wedged-on-vent + empty-blow unit checks; pars re-certified); bot gates all pass (decision bot clears 12 at par, no-glaze fails 4–11, vent-blind fails 6+12, random 0/50); render check 71/71 (workshop layer, HUD pips, empty-blow bundle asserted) + size sweep at 3 sizes with late-game, fail-state and push motion-sequence captures inspected by eye; live tap-only FUN playtest.
+
+**Known limits (honest list)**:
+- The kiln-mouth arch is mostly behind the room at 16:9 — it reads as a glowing base under the chamber rather than a full kiln; the flame tongues peek at the bottom edge.
+- Background shelf pots are intentionally dim silhouettes; they are depth dressing, not interactables.
+
 ## v0.4.0 — M4 depth systems (2026-12-05)
 
 The two systems seeded at M1 go live, and the campaign is rebuilt around them. Pars re-certified under the full rules: 9, 19, 27, 28, 32, 34, 36, 37, 44, 47, 58, 71 (strictly increasing; budgets stay par + 9).
