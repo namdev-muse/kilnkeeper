@@ -1,9 +1,12 @@
-// Kilnkeeper v0.3.0 — game shell (Canvas 2D rendering, screens, feel).
-// M3 (feel & juice): every event now fires its full bundle — plain
-// steps kick ash dust, pushes leave a scrape streak, wall vs
-// pot-blocked denials sound different, restarts whoosh + flash,
-// shelves glow by state (empty shimmer / shelved ember halo), and
-// the generative music lifts in three tiers as pots shelve.
+// Kilnkeeper v0.4.0 — game shell (Canvas 2D rendering, screens, feel).
+// M4 (depth systems): the glaze economy and heat vents go live.
+// Step onto a glaze jar to carry it (jars show on the keeper's
+// belt); tap the Glaze chip (or press G) then tap a shelf to spend
+// a jar and glaze it — a glazed shelf takes any pot, an unglazed
+// shelf only its painted shape. Live vent grates blow on schedule
+// and slide pots standing on them; the Vents chip names the
+// schedule. Every new event fires its bundle (jar clink, coat
+// brush, vent whoosh) and names its outcome — never silence.
 // Pure sim lives in physics.js; this file owns presentation + input.
 //
 // M1 core: pottery workshop at dusk — terracotta pots (round / tall /
@@ -21,8 +24,8 @@
 // Inputs are discrete taps only (keys, step buttons, adjacent-cell
 // clicks) — never holds — so tap-only playtest tooling can play.
 import {
-  VERSION, CHAMBERS, chamberById, startRun, step, solve, solveFrom,
-  rankFor, potsShelved, potShelved, DIRS,
+  VERSION, CHAMBERS, chamberById, startRun, step, coatShelf, solve, solveFrom,
+  rankFor, potsShelved, potShelved, shelfAccepts, DIRS, GLAZE_CAPACITY,
 } from './physics.js';
 
 const SAVE_KEY = 'kilnkeeper-save-v1';
@@ -110,6 +113,10 @@ const sfx = {
   deniedPot() { tone(320, 0.1, 'triangle', 0.16); tone(210, 0.14, 'triangle', 0.12, 0.05); noise(0.06, 1400, 0.06); }, // clay clink (pot blocked)
   restart() { noise(0.28, 600, 0.12, 'bandpass', 0, 1800); tone(392, 0.22, 'triangle', 0.14, 0.08); tone(587, 0.3, 'triangle', 0.12, 0.18); }, // broom whoosh + fresh bell
   wedged() { tone(180, 0.1, 'square', 0.14); tone(160, 0.14, 'square', 0.12, 0.09); }, // hollow knock
+  jar() { tone(1568, 0.12, 'sine', 0.16); tone(2093, 0.18, 'sine', 0.12, 0.06); noise(0.05, 2600, 0.05); }, // glass jar clink
+  coat() { noise(0.22, 1100, 0.10, 'bandpass', 0, 500); tone(740, 0.18, 'sine', 0.10, 0.08); }, // wet glaze brush
+  vent() { noise(0.3, 700, 0.13, 'bandpass', 0, 1900); tone(220, 0.2, 'sawtooth', 0.05); }, // hot vent whoosh
+  wrongShelf() { tone(196, 0.14, 'triangle', 0.16); tone(147, 0.2, 'triangle', 0.12, 0.07); }, // dull unset clunk
   win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.2, i * 0.11)); }, // kiln bell
   lose() { tone(196, 0.3, 'sawtooth', 0.14); tone(131, 0.45, 'sawtooth', 0.12, 0.14); },
   lowSteps() { tone(660, 0.09, 'square', 0.10); tone(660, 0.09, 'square', 0.10, 0.12); },
@@ -180,13 +187,14 @@ const state = {
   sessionUnlock: false,
   warnedLow5: false,
   warnedLow2: false,
+  coatMode: false, // Glaze chip armed: next shelf tap coats it (M4)
 };
 const feel = {
   trauma: 0, timeScale: 1, slowMoT: 0, hitStopT: 0,
   flashT: 0, flashMax: 0, flashColor: '255,240,220', zoomT: 0,
   particles: [], pops: [], shockwaves: [],
   motes: [], // ambient ember motes (screen space, always drifting)
-  fxCounts: { step: 0, push: 0, shelf: 0, denied: 0, wedged: 0, solve: 0, fail: 0, restart: 0 },
+  fxCounts: { step: 0, push: 0, shelf: 0, denied: 0, wedged: 0, solve: 0, fail: 0, restart: 0, jar: 0, coat: 0, vent: 0, wrongshelf: 0 },
 };
 let fpsFrames = 0;
 let fpsTime = 0;
@@ -300,6 +308,7 @@ function beginRun(run) {
   state.autopilotTimer = 0;
   state.warnedLow5 = false;
   state.warnedLow2 = false;
+  state.coatMode = false;
   state.vis = makeVis(run);
   clearTransient();
   showScreen(null);
@@ -405,9 +414,23 @@ function quitToMenu() {
   state.phase = 'menu';
   state.run = null;
   state.autopilot = false;
+  state.coatMode = false;
   clearTransient();
   showScreen('menu');
 }
+
+// Pots resting on a shelf that does not accept them (M4 glaze rule):
+// state feedback only — where things ARE, never where they should go.
+function wrongShelfPots(run) {
+  if (!run || !run.chamber.glazeEnabled) return [];
+  const out = [];
+  run.pots.forEach((p, i) => {
+    const si = run.chamber.shelves.findIndex((s) => s.x === p.x && s.y === p.y);
+    if (si >= 0 && !shelfAccepts(run.chamber, run, si, p)) out.push({ pot: i, shelf: si });
+  });
+  return out;
+}
+const DIR_WORD = ['north', 'east', 'south', 'west'];
 
 function formatTime(t) {
   const s = Math.floor(t);
@@ -463,6 +486,7 @@ function updateHud(pulse = false) {
   let wedgedHint = false;
   if (run.phase === 'playing') {
     if (run.wedged.length > 0) { hintText = 'A pot is wedged — R restarts'; wedgedHint = true; }
+    else if (wrongShelfPots(run).length > 0) { hintText = 'A pot sits on the wrong-marked shelf'; wedgedHint = true; }
     else if (left <= 2) hintText = 'Last steps — make them count';
     else if (left <= 5) hintText = 'Low steps — plan the route';
     else if (potsLeft === 1) hintText = '1 pot to shelve';
@@ -470,6 +494,43 @@ function updateHud(pulse = false) {
   }
   if (hintEl.textContent !== hintText) hintEl.textContent = hintText;
   hintEl.classList.toggle('hint-wedged', wedgedHint);
+  updateChips(run);
+}
+
+// M4 system chips: live state only. Glaze shows jars in hand as pips
+// (and arms coat mode); Vents names the blow schedule. In chambers
+// where a system is off, the chip stays a "?" slot that names why.
+function updateChips(run) {
+  const glazeChip = $('chip-glaze');
+  const ventsChip = $('chip-vents');
+  if (!run) return;
+  if (!run.chamber.glazeEnabled) {
+    glazeChip.textContent = 'Glaze ?';
+    glazeChip.classList.remove('live', 'armed');
+    glazeChip.title = 'Glaze is locked in this chamber';
+  } else if (state.coatMode) {
+    glazeChip.textContent = 'Tap a shelf…';
+    glazeChip.classList.add('live', 'armed');
+    glazeChip.title = 'Coat mode: tap a shelf to glaze it';
+  } else {
+    const pips = '●'.repeat(run.glazeHeld) + '○'.repeat(Math.max(0, GLAZE_CAPACITY - run.glazeHeld));
+    glazeChip.textContent = `Glaze ${pips}`;
+    glazeChip.classList.add('live');
+    glazeChip.classList.remove('armed');
+    glazeChip.title = run.glazeHeld > 0 ? 'Tap, then tap a shelf to glaze it' : 'Step onto a glaze jar to pick one up';
+  }
+  const sched = run.chamber.ventSchedule;
+  if (!sched) {
+    ventsChip.textContent = 'Vents ?';
+    ventsChip.classList.remove('live', 'armed');
+    ventsChip.title = 'Heat vents are cold in this chamber';
+  } else {
+    const inSteps = sched.every - (run.steps % sched.every);
+    ventsChip.textContent = `Vents ${DIRS[sched.dir].name} · ${inSteps}`;
+    ventsChip.classList.add('live');
+    ventsChip.classList.remove('armed');
+    ventsChip.title = `Vents blow ${DIR_WORD[sched.dir]} every ${sched.every} steps — next blow in ${inSteps}`;
+  }
 }
 
 // ------------------------------------------------------------------ input
@@ -478,7 +539,69 @@ const DENIED_TEXT = {
   potblocked: 'The pot is blocked — it cannot slide that way.',
   none: 'Chamber over.',
   baddir: 'Step north, east, south or west.',
+  noglaze: 'No glaze in hand — step onto a glaze jar first.',
+  coated: 'That shelf is already glazed.',
+  noshelf: 'That is not a shelf.',
+  locked: 'Glaze is locked in this chamber — the shelf marks are paint only here.',
 };
+
+// Spend a glaze jar to coat a shelf (M4). Denials name their reason,
+// free of charge — never silence.
+function tryCoat(shelfIdx) {
+  const run = state.run;
+  if (!run || state.phase !== 'playing') return false;
+  const beforeShelved = potsShelved(run);
+  const ok = coatShelf(run, shelfIdx);
+  state.coatMode = false;
+  if (!ok) {
+    feel.fxCounts.denied++;
+    sfx.deniedPot();
+    feel.trauma = Math.min(1, feel.trauma + 0.12);
+    toast(DENIED_TEXT[run.deniedReason] || 'Cannot glaze that shelf.');
+    updateHud();
+    return false;
+  }
+  feel.fxCounts.coat++;
+  sfx.coat();
+  const shelf = run.chamber.shelves[shelfIdx];
+  burst(shelf.x + 0.5, shelf.y + 0.5, '#f3e5cf', 12);
+  feel.shockwaves.push({ x: shelf.x + 0.5, y: shelf.y + 0.5, t: 0, life: 0.4 });
+  if (potsShelved(run) > beforeShelved) {
+    feel.fxCounts.shelf++;
+    sfx.shelf();
+    feel.trauma = Math.min(1, feel.trauma + 0.3);
+    feel.hitStopT = Math.max(feel.hitStopT, 0.045);
+    burst(shelf.x + 0.5, shelf.y + 0.5, '#ffb84d', 14);
+    feel.pops.push({ x: shelf.x + 0.5, y: shelf.y, text: 'SHELVED', t: 0 });
+    if (run.phase !== 'won') toast(`Shelf glazed — the pot sets. ${potsShelved(run)}/${run.chamber.potStarts.length} shelved.`);
+  } else {
+    toast('Shelf glazed — it takes any pot now.');
+  }
+  updateHud(true);
+  if (run.phase !== 'playing') endRun();
+  return true;
+}
+
+function toggleCoatMode() {
+  const run = state.run;
+  if (!run || state.phase !== 'playing') return;
+  if (!run.chamber.glazeEnabled) {
+    toast(DENIED_TEXT.locked, 3200);
+    return;
+  }
+  if (state.coatMode) {
+    state.coatMode = false;
+    toast('Glaze put away.');
+  } else if (run.glazeHeld <= 0) {
+    toast(DENIED_TEXT.noglaze);
+    sfx.deniedPot();
+    return;
+  } else {
+    state.coatMode = true;
+    toast('Tap a shelf to glaze it — tap Glaze again to cancel.');
+  }
+  updateHud();
+}
 function tryStep(dir) {
   const run = state.run;
   if (!run || state.phase !== 'playing') return false;
@@ -486,6 +609,7 @@ function tryStep(dir) {
   if (d === undefined) return false;
   state.vis.facing = d;
   const beforeShelved = potsShelved(run);
+  const beforeWrong = new Set(wrongShelfPots(run).map((w) => w.pot));
   const ok = step(run, d);
   if (!ok) {
     // Denied bundle: thud + dust puff + small shake + the named
@@ -516,7 +640,10 @@ function tryStep(dir) {
       sfx.wedged();
       feel.trauma = Math.min(1, feel.trauma + 0.22);
       burst(pot.x + 0.5, pot.y + 0.5, '#8a6a4a', 10);
-      toast('Pot wedged in the corner — it cannot move again. Press R to restart.', 3400);
+      const onShelf = run.chamber.shelves.some((s) => s.x === pot.x && s.y === pot.y);
+      toast(onShelf && run.chamber.glazeEnabled
+        ? 'Pot wedged on the shelf — it cannot move, but glaze can still set it: coat the shelf.'
+        : 'Pot wedged in the corner — it cannot move again. Press R to restart.', 3400);
     }
   } else {
     feel.fxCounts.step++;
@@ -537,6 +664,30 @@ function tryStep(dir) {
       }
     }
     if (run.phase !== 'won') toast(`Pot shelved — ${potsShelved(run)}/${run.chamber.potStarts.length}`);
+  }
+  // M4 bundles: jar pickup, vent blow, wrong-marked shelf landing.
+  if (ev && ev.collectedJar) {
+    feel.fxCounts.jar++;
+    sfx.jar();
+    burst(run.keeper.x + 0.5, run.keeper.y + 0.5, '#f3e5cf', 8);
+    feel.pops.push({ x: run.keeper.x + 0.5, y: run.keeper.y, text: 'GLAZE', t: 0 });
+    toast(`Glaze jar in hand (${run.glazeHeld}/${GLAZE_CAPACITY}) — tap Glaze, then tap a shelf to coat it.`);
+  }
+  if (ev && ev.ventSlides > 0) {
+    feel.fxCounts.vent++;
+    sfx.vent();
+    feel.trauma = Math.min(1, feel.trauma + 0.1);
+    for (const v of run.chamber.vents) burst(v.x + 0.5, v.y + 0.5, '#e8a33d', 6);
+    toast(`The vents blow ${DIR_WORD[run.chamber.ventSchedule.dir]} — a pot slides!`, 1800);
+  }
+  const newWrong = wrongShelfPots(run).filter((w) => !beforeWrong.has(w.pot));
+  if (newWrong.length > 0 && run.phase === 'playing') {
+    feel.fxCounts.wrongshelf++;
+    sfx.wrongShelf();
+    const w = newWrong[0];
+    const shelf = run.chamber.shelves[w.shelf];
+    const pot = run.pots[w.pot];
+    toast(`That shelf is marked ${shelf.shape} — this ${pot.shape} pot won't set there. Coat it with glaze, or route the ${shelf.shape} pot here.`, 3400);
   }
   updateHud(true);
   if (run.phase !== 'playing') endRun();
@@ -560,6 +711,16 @@ canvas.addEventListener('pointerdown', (ev) => {
   if (state.phase !== 'playing' || !state.run) return;
   const cell = cellFromEvent(ev);
   if (!cell) return;
+  // Coat mode (M4): a shelf tap spends a glaze jar; any other tap
+  // cancels the mode by name. Discrete taps only, like everything.
+  if (state.coatMode) {
+    const si = state.run.chamber.shelves.findIndex((s) => s.x === cell.x && s.y === cell.y);
+    if (si >= 0) { tryCoat(si); return; }
+    state.coatMode = false;
+    toast('Glaze put away — tap a shelf to coat it.');
+    updateHud();
+    return;
+  }
   const dx = cell.x - state.run.keeper.x;
   const dy = cell.y - state.run.keeper.y;
   if (Math.abs(dx) + Math.abs(dy) === 1) {
@@ -583,8 +744,10 @@ window.addEventListener('keydown', (ev) => {
     return;
   }
   if (state.phase === 'playing') {
+    if (k === 'Escape' && state.coatMode) { state.coatMode = false; toast('Glaze put away.'); updateHud(); return; }
     if (k === 'p' || k === 'P' || k === 'Escape') { pauseGame(); return; }
     if (k === 'r' || k === 'R') { restartCurrent(); return; }
+    if (k === 'g' || k === 'G') { toggleCoatMode(); return; }
     if (ev.repeat) return; // discrete taps only — never a hold
     if (k === 'ArrowLeft' || k === 'a' || k === 'A') { ev.preventDefault(); tryStep(3); }
     else if (k === 'ArrowRight' || k === 'd' || k === 'D') { ev.preventDefault(); tryStep(1); }
@@ -629,9 +792,18 @@ bind('btn-next', () => startChamber(Math.min(state.chamberId + 1, CHAMBERS.lengt
 bind('btn-complete-menu', () => quitToMenu());
 bind('btn-retry', () => startChamber(state.chamberId));
 bind('btn-gameover-menu', () => quitToMenu());
-// Locked depth-system slots name their lock (never dead buttons).
-bind('chip-glaze', () => toast('Glaze jars are locked in this firing — the shelf marks are paint only, for now.', 3200));
-bind('chip-vents', () => toast('Heat vents are locked in this firing — the floor grates are cold, for now.', 3200));
+// Depth-system chips (M4 live): Glaze arms coat mode; Vents names
+// its schedule. In chambers where a system is off, the chip names
+// why — never a dead button.
+bind('chip-glaze', () => toggleCoatMode());
+bind('chip-vents', () => {
+  const run = state.run;
+  if (!run) return;
+  const sched = run.chamber.ventSchedule;
+  if (!sched) { toast('Heat vents are cold in this chamber — the floor grates do not blow here.', 3200); return; }
+  const inSteps = sched.every - (run.steps % sched.every);
+  toast(`Heat vents blow ${DIR_WORD[sched.dir]} every ${sched.every} steps — a pot standing on a grate slides one cell that way. Next blow in ${inSteps} step${inSteps === 1 ? '' : 's'}.`, 3600);
+});
 // Step buttons (discrete taps; pointerdown so they feel immediate).
 for (const [id, d] of [['btn-up', 0], ['btn-right', 1], ['btn-down', 2], ['btn-left', 3]]) {
   $(id).addEventListener('pointerdown', (ev) => { ev.preventDefault(); ensureAudio(); tryStep(d); });
@@ -892,9 +1064,36 @@ function drawPot(g, pot, cx, cy, cell, shelved, wedged, now) {
   }
 }
 
+// Glaze jar (top-down): squat jar with a cream glaze band and a
+// glassy highlight — reads as "pick me up" against the ash floor.
+function drawJar(g, cx, cy, cell) {
+  const r = cell * 0.2;
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  g.beginPath();
+  g.ellipse(cx + cell * 0.03, cy + cell * 0.07, r * 1.05, r * 0.8, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#8a5a34';
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#f3e5cf'; // cream glaze band
+  g.beginPath();
+  g.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#5d3d22'; // jar mouth
+  g.beginPath();
+  g.arc(cx, cy, r * 0.38, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.55)'; // glassy highlight
+  g.beginPath();
+  g.arc(cx - r * 0.32, cy - r * 0.32, r * 0.16, 0, Math.PI * 2);
+  g.fill();
+}
+
 // Keeper (top-down): canvas apron body, head with terracotta cap,
-// brim toward the facing direction, walk bob while tweening.
-function drawKeeper(g, vis, cx, cy, cell) {
+// brim toward the facing direction, walk bob while tweening. Held
+// glaze jars ride on the apron belt (M4 world-visible inventory).
+function drawKeeper(g, vis, cx, cy, cell, held = 0) {
   const bob = Math.sin(vis.bobT) * cell * 0.03;
   const r = cell * 0.3;
   g.fillStyle = 'rgba(0,0,0,0.35)';
@@ -936,6 +1135,19 @@ function drawKeeper(g, vis, cx, cy, cell) {
   g.beginPath();
   g.arc(hx, hy, r * 0.2, 0, Math.PI * 2);
   g.fill();
+  // Glaze jars on the belt (one per jar in hand, max GLAZE_CAPACITY).
+  for (let i = 0; i < held; i++) {
+    const jx = cx - r * 0.55 + i * r * 0.55;
+    const jy = cy + r * 0.72 + bob;
+    g.fillStyle = '#8a5a34';
+    g.beginPath();
+    g.arc(jx, jy, r * 0.2, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#f3e5cf';
+    g.beginPath();
+    g.arc(jx, jy, r * 0.12, 0, Math.PI * 2);
+    g.fill();
+  }
 }
 
 function draw(run, vis, dt) {
@@ -1004,15 +1216,72 @@ function draw(run, vis, dt) {
     }
   }
 
-  // Pots.
+  // Coated-shelf sheen (M4): a glossy glaze wash over the ledge with
+  // drip streaks — a coated shelf reads at a glance in a still frame.
+  chamber.shelves.forEach((s, si) => {
+    if (!run.coatedShelves.has(si)) return;
+    const x0 = px(s.x), y0 = py(s.y);
+    ctx.fillStyle = 'rgba(243,229,207,0.20)';
+    ctx.fillRect(x0 + cell * 0.06, y0 + cell * 0.06, cell * 0.88, cell * 0.66);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(x0 + cell * 0.12, y0 + cell * 0.1, cell * 0.3, cell * 0.08);
+    ctx.fillStyle = 'rgba(243,229,207,0.35)';
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(x0 + cell * (0.2 + i * 0.26), y0 + cell * 0.66, cell * 0.05, cell * 0.2);
+    }
+  });
+
+  // Live vent overlay (M4): pulsing ember heat in the grate plus a
+  // chevron naming the blow direction — hazard state, never a hint.
+  if (chamber.ventSchedule) {
+    const vd = DIRS[chamber.ventSchedule.dir];
+    for (const v of chamber.vents) {
+      const cx = px(v.x + 0.5), cy = py(v.y + 0.5);
+      const pulse = 0.5 + 0.3 * Math.sin(now * 4 + v.x + v.y);
+      const glow = ctx.createRadialGradient(cx, cy, cell * 0.05, cx, cy, cell * 0.55);
+      glow.addColorStop(0, `rgba(255,150,50,${0.35 * pulse + 0.15})`);
+      glow.addColorStop(1, 'rgba(255,120,40,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, cell * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,214,170,0.85)';
+      ctx.beginPath();
+      const tipX = cx + vd.x * cell * 0.22, tipY = cy + vd.y * cell * 0.22;
+      const perpX = vd.y, perpY = vd.x;
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(cx - vd.x * cell * 0.1 + perpX * cell * 0.13, cy - vd.y * cell * 0.1 + perpY * cell * 0.13);
+      ctx.lineTo(cx - vd.x * cell * 0.1 - perpX * cell * 0.13, cy - vd.y * cell * 0.1 - perpY * cell * 0.13);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Glaze jars on the floor (untaken).
+  for (const jar of run.jars) {
+    if (!jar.taken) drawJar(ctx, px(jar.x + 0.5), py(jar.y + 0.5), cell);
+  }
+
+  // Pots. A pot on a wrong-marked shelf gets a cream ring at its
+  // base (state cue: "this won't set here") in place of ember glow.
+  const wrongSet = new Set(wrongShelfPots(run).map((w) => w.pot));
   run.pots.forEach((p, i) => {
     const v = vis.pots[i] || p;
     const shelved = potShelved(chamber, run, p);
     const wedged = run.wedged.includes(i);
+    if (wrongSet.has(i)) {
+      ctx.strokeStyle = 'rgba(243,229,207,0.8)';
+      ctx.lineWidth = Math.max(2, cell * 0.045);
+      ctx.setLineDash([cell * 0.09, cell * 0.06]);
+      ctx.beginPath();
+      ctx.arc(px(v.x + 0.5), py(v.y + 0.5), cell * 0.42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     drawPot(ctx, p, px(v.x + 0.5), py(v.y + 0.5), cell, shelved, wedged, now);
   });
-  // Keeper.
-  drawKeeper(ctx, vis, px(vis.keeper.x + 0.5), py(vis.keeper.y + 0.5), cell);
+  // Keeper (belt jars = glaze in hand).
+  drawKeeper(ctx, vis, px(vis.keeper.x + 0.5), py(vis.keeper.y + 0.5), cell, run.glazeHeld);
 
   // Shockwave rings (grid space).
   for (const s of feel.shockwaves) {
@@ -1130,7 +1399,10 @@ function frame(now) {
           state.autopilotPath = sol ? [...sol.path] : [];
         }
         const next = state.autopilotPath.shift();
-        if (next !== undefined) { tryStep(next); state.autopilotTimer = 0.22; }
+        if (next !== undefined) {
+          if (typeof next === 'object') tryCoat(next.coat); else tryStep(next);
+          state.autopilotTimer = 0.22;
+        }
       }
     }
     syncVis(state.vis, state.run, rawDt);
@@ -1162,8 +1434,9 @@ function frame(now) {
         state.demoTimer = 1.1;
       } else {
         const next = state.demoPath.shift();
-        state.demoVis.facing = next;
         const before = potsShelved(state.demoRun);
+        if (typeof next === 'object') { coatShelf(state.demoRun, next.coat); state.demoTimer = 0.42; syncVis(state.demoVis, state.demoRun, rawDt); draw(state.demoRun, state.demoVis, dt); return; }
+        state.demoVis.facing = next;
         step(state.demoRun, next);
         const ev = state.demoRun.lastEvent;
         if (ev && ev.kind === 'push') {
@@ -1202,6 +1475,13 @@ function info() {
     keeper: { ...run.keeper },
     pots: run.pots.map((p) => ({ ...p })),
     wedged: [...run.wedged],
+    glazeHeld: run.glazeHeld,
+    glazeEnabled: run.chamber.glazeEnabled,
+    coatedShelves: [...run.coatedShelves],
+    jars: run.jars.map((j) => ({ ...j })),
+    wrongShelf: wrongShelfPots(run).map((w) => w.pot),
+    ventSchedule: run.chamber.ventSchedule,
+    coatMode: state.coatMode,
     layout: { cell: layout.cell, ox: layout.ox, oy: layout.oy, gw: layout.gw, gh: layout.gh, portrait: layout.portrait, W: canvas.width, H: canvas.height },
   };
 }
@@ -1228,7 +1508,7 @@ window.__kiln = {
     const c = chamberById(n);
     if (!c) return null;
     const sol = cachedSolution(c);
-    return sol ? { steps: sol.steps, path: sol.path.map((d) => DIRS[d].name) } : null;
+    return sol ? { steps: sol.steps, path: sol.path.map((a) => (typeof a === 'object' ? 'COAT' + a.coat : DIRS[a].name)) } : null;
   },
   info,
   feel: () => ({
@@ -1246,6 +1526,8 @@ window.__kiln = {
   fps: () => ({ fps: fpsShown }),
   startChamber,
   step: (dir) => tryStep(dir),
+  coat: (shelfIdx) => tryCoat(shelfIdx),
+  coatMode: () => toggleCoatMode(),
   restart: restartCurrent,
   autopilot: (on) => { state.autopilot = !!on; state.autopilotPath = []; state.autopilotTimer = 0; },
   pause: pauseGame,

@@ -84,7 +84,9 @@ body.high-contrast #hud .hud-left, body.high-contrast #hud .hud-center, body.hig
   max-width: 90vw; text-align: center;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
 }
-/* Locked depth systems (M4): visible "?" slots that name their lock. */
+/* Depth-system chips (M4 live): "?" slots in chambers where the
+   system is off (they name why); solid ember when live; filled
+   when coat mode is armed. */
 .locked-row { display: flex; gap: 6px; margin-top: 2px; }
 .locked-chip {
   font-size: 0.78em; padding: 3px 9px; letter-spacing: 1px;
@@ -92,6 +94,14 @@ body.high-contrast #hud .hud-left, body.high-contrast #hud .hud-center, body.hig
   border: 1px dashed var(--ash); border-radius: 4px;
 }
 .locked-chip:hover, .locked-chip:focus-visible { color: var(--cream); border-color: var(--cream); transform: none; }
+.locked-chip.live {
+  border: 1px solid var(--ember); color: var(--cream);
+  background: linear-gradient(180deg, rgba(232, 163, 61, 0.22), rgba(232, 163, 61, 0.08));
+}
+.locked-chip.armed {
+  background: var(--ember); color: #241a13; border-color: var(--ember-hot);
+  text-shadow: none;
+}
 
 /* Step buttons: painted wooden signs, bottom-right thumb cluster. */
 #dpad {
